@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Közeli események",
+        "description": "Balesetek és forgalmi akadályok az Útinformról, valamint katasztrófavédelmi események a közeledben.",
+        "data": {
+          "use_home": "Az otthon helyét használja",
+          "location": "Másik hely (ha nem az otthont figyeled)",
+          "sources": "Források",
+          "road_radius": "Közúti események sugara",
+          "katved_radius": "Katasztrófavédelmi események sugara",
+          "obstructions": "Nem baleseti akadályok is (pl. lezárás, akadályozó jármű)",
+          "scan_interval": "Frissítés gyakorisága (perc)"
+        },
+        "data_description": {
+          "use_home": "Ha be van kapcsolva, a Home Assistantben beállított otthoni helyet figyeli, és nem tárol koordinátát. Kikapcsolva a lenti térképen választott pontot.",
+          "location": "Csak akkor számít, ha az előző kapcsoló ki van kapcsolva.",
+          "road_radius": "Útinform balesetek és akadályok ezen a távolságon belül",
+          "katved_radius": "Tűz, műszaki mentés stb. ezen a távolságon belül",
+          "obstructions": "Az útépítéseket és a 3 napnál régebbi korlátozásokat ekkor sem mutatja.",
+          "scan_interval": "Kérjük, ne kérdezd túl sűrűn a forrásokat"
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Legalább egy forrást jelölj ki.",
+      "no_location": "Válassz helyet a térképen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Beállítások",
+        "data": {
+          "use_home": "Az otthon helyét használja",
+          "location": "Másik hely (ha nem az otthont figyeled)",
+          "sources": "Források",
+          "road_radius": "Közúti események sugara",
+          "katved_radius": "Katasztrófavédelmi események sugara",
+          "obstructions": "Nem baleseti akadályok is (pl. lezárás, akadályozó jármű)",
+          "scan_interval": "Frissítés gyakorisága (perc)"
+        },
+        "data_description": {
+          "use_home": "Ha be van kapcsolva, a Home Assistantben beállított otthoni helyet figyeli, és nem tárol koordinátát. Kikapcsolva a lenti térképen választott pontot.",
+          "location": "Csak akkor számít, ha az előző kapcsoló ki van kapcsolva.",
+          "road_radius": "Útinform balesetek és akadályok ezen a távolságon belül",
+          "katved_radius": "Tűz, műszaki mentés stb. ezen a távolságon belül",
+          "obstructions": "Az útépítéseket és a 3 napnál régebbi korlátozásokat ekkor sem mutatja.",
+          "scan_interval": "Kérjük, ne kérdezd túl sűrűn a forrásokat"
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Legalább egy forrást jelölj ki.",
+      "no_location": "Válassz helyet a térképen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "road_events": {
+        "name": "Közúti események"
+      },
+      "katved_events": {
+        "name": "Katasztrófavédelmi események"
+      }
+    },
+    "binary_sensor": {
+      "accident_nearby": {
+        "name": "Baleset a közelben"
+      }
+    }
+  },
+  "selector": {
+    "sources": {
+      "options": {
+        "utinform": "Útinform (balesetek, akadályok)",
+        "katved": "Katasztrófavédelem (tűz, műszaki mentés)"
+      }
+    }
+  }
+}
