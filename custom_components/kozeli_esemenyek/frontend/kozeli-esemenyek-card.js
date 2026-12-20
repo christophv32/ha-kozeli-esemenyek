@@ -24,9 +24,27 @@
     .err { color: var(--error-color, #db4437); font-size: 13px; margin-top: 8px; }
   `;
 
+  /* style: glass – áttetsző, elmosott háttér (a dashboard háttérképe átlátszik) */
+  const GLASS = `
+    ha-card {
+      --ha-card-background: rgba(255,255,255,var(--kz-glass-alpha,.10));
+      background: rgba(255,255,255,var(--kz-glass-alpha,.10)) !important;
+      -webkit-backdrop-filter: blur(var(--kz-glass-blur,18px)) saturate(150%);
+      backdrop-filter: blur(var(--kz-glass-blur,18px)) saturate(150%);
+      border: 1px solid rgba(255,255,255,.22) !important;
+      border-radius: 22px !important;
+      box-shadow: 0 8px 32px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.25) !important;
+      color: #fff;
+    }
+    .it { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); border-radius: 16px; }
+    .m, .hd small, .empty { opacity: .82; }
+    .ln a { background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+    .ln a:hover { background: rgba(255,255,255,.26); }
+  `;
+
   class KozeliEsemenyekCard extends HTMLElement {
     setConfig(config) {
-      this._config = { title: "Közeli események", max_items: 5, show_links: true, hide_when_empty: false, ...config };
+      this._config = { title: "Közeli események", max_items: 5, show_links: true, hide_when_empty: false, style: "default", ...config };
       if (!this._config.entity && !this._config.katved_entity) {
         throw new Error("Adj meg legalább egy entitást (entity vagy katved_entity).");
       }
@@ -60,7 +78,11 @@
         return;
       }
       this.style.display = "";
-      let html = `<style>${CSS}</style><ha-card>`;
+      const glass = c.style === "glass";
+      const vars = glass
+        ? `--kz-glass-alpha:${c.glass_opacity ?? 0.1};--kz-glass-blur:${c.glass_blur ?? 18}px`
+        : "";
+      let html = `<style>${CSS}${glass ? GLASS : ""}</style><ha-card style="${vars}">`;
       html += `<div class="hd ${all.length ? "" : "ok"}"><ha-icon icon="${all.length ? "mdi:car-emergency" : "mdi:check-circle-outline"}"></ha-icon><b>${esc(c.title)}</b>${updated ? `<small>${esc(updated)}</small>` : ""}</div>`;
       if (!all.length) html += `<div class="empty">Nincs esemény a közelben.</div>`;
       for (const i of all.slice(0, c.max_items)) {
