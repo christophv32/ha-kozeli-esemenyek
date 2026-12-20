@@ -5,7 +5,12 @@
 
 Mutatja a közeledben lévő **közúti baleseteket és forgalmi akadályokat** az [Útinform](https://www.utinform.hu/) alapján, és a **katasztrófavédelmi eseményeket** (tűzeset, műszaki mentés stb.) a [katasztrófavédelem eseménytérképéről](https://www.katasztrofavedelem.hu/modules/vesz/esemenyterkep). Kapsz hozzá egy dashboard-kártyát külön telepítés nélkül, és egy eseményt, amire értesítést tudsz kötni, ha új baleset történik a közelben.
 
-![Közeli események kártya](images/card.png)
+<p>
+  <img src="images/card.png" alt="Alap stílus" width="44%">
+  <img src="images/card-glass.png" alt="style: glass" width="49%">
+</p>
+
+Üveghatású, áttetsző változatban is kérheted: `style: glass` ([részletek](#üveg-stílus)).
 
 > ⚠️ **Nem hivatalos integráció.** Sem az Útinformhoz (Magyar Közút), sem a katasztrófavédelemhez nem kötődik. A nyilvános weboldalak adatait használja, amelyek bármikor megváltozhatnak. Legfeljebb 5 percenként frissít. Ha bármelyik üzemeltető kéri, a projektet leveszem.
 
@@ -95,6 +100,24 @@ katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
 | `max_items` | `5` | Ennyi eseményt mutat, a többit „+N további” sorral jelzi |
 | `show_links` | `true` | Térkép / Útinform / Katasztrófavédelem gombok |
 | `hide_when_empty` | `false` | Ha nincs esemény, a kártya eltűnik |
+| `style` | `default` | `glass` = áttetsző, elmosott háttér |
+| `glass_opacity` | `0.1` | Üveg stílusnál a kártya fehér rétegének átlátszósága (0–1) |
+| `glass_blur` | `18` | Üveg stílusnál a háttér elmosása pixelben |
+
+### Üveg stílus
+
+Áttetsző kártya, amin átlátszik és elmosódik a dashboard háttérképe. Háttérképes nézetben mutat a legjobban.
+
+```yaml
+type: custom:kozeli-esemenyek-card
+entity: sensor.kozeli_esemenyek_kozuti_esemenyek
+katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
+style: glass
+glass_opacity: 0.12
+glass_blur: 20
+```
+
+A szöveg üveg stílusnál fehér, ezért világos, egyszínű háttér előtt kevésbé olvasható.
 
 ## Értesítés új balesetről
 
