@@ -1,0 +1,108 @@
+"""Config flow for Közeli események."""
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_KATVED_RADIUS,
+    CONF_LOCATION,
+    CONF_OBSTRUCTIONS,
+    CONF_ROAD_RADIUS,
+    CONF_SCAN_INTERVAL,
+    CONF_SOURCES,
+    CONF_USE_HOME,
+    DEFAULT_KATVED_RADIUS,
+    DEFAULT_ROAD_RADIUS,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+    SOURCES,
+)
+
+
+def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
+    loc = d.get(CONF_LOCATION) or {"latitude": hass.config.latitude, "longitude": hass.config.longitude}
+    km = lambda lo, hi: selector.NumberSelector(  # noqa: E731
+        selector.NumberSelectorConfig(min=lo, max=hi, step=0.5, unit_of_measurement="km", mode=selector.NumberSelectorMode.BOX)
+    )
+    return vol.Schema(
+        {
+            vol.Required(CONF_USE_HOME, default=d.get(CONF_USE_HOME, True)): selector.BooleanSelector(),
+            vol.Optional(CONF_LOCATION, default=loc): selector.LocationSelector(
+                selector.LocationSelectorConfig(radius=False)
+            ),
+            vol.Required(CONF_SOURCES, default=d.get(CONF_SOURCES, SOURCES)): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=SOURCES, multiple=True, mode=selector.SelectSelectorMode.LIST, translation_key="sources"
+                )
+            ),
+            vol.Required(CONF_ROAD_RADIUS, default=d.get(CONF_ROAD_RADIUS, DEFAULT_ROAD_RADIUS)): km(1, 100),
+            vol.Required(CONF_KATVED_RADIUS, default=d.get(CONF_KATVED_RADIUS, DEFAULT_KATVED_RADIUS)): km(1, 50),
+            vol.Required(CONF_OBSTRUCTIONS, default=d.get(CONF_OBSTRUCTIONS, True)): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=max(MIN_SCAN_INTERVAL, int(d.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+        }
+    )
+
+
+def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
+    data = dict(user_input)
+    if data.get(CONF_USE_HOME, True):
+        data.pop(CONF_LOCATION, None)  # nothing to store, the home zone is used
+    return data
+
+
+def _errors(user_input: dict[str, Any]) -> dict[str, str]:
+    if not user_input.get(CONF_SOURCES):
+        return {CONF_SOURCES: "no_sources"}
+    if not user_input.get(CONF_USE_HOME, True) and not user_input.get(CONF_LOCATION):
+        return {CONF_LOCATION: "no_location"}
+    return {}
+
+
+class EventsConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle a config flow."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _errors(user_input)
+            if not errors:
+                return self.async_create_entry(title="Közeli események", data={}, options=_clean(user_input))
+        return self.async_show_form(step_id="user", data_schema=_schema(self.hass, user_input or {}), errors=errors)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return EventsOptionsFlow()
+
+
+class EventsOptionsFlow(OptionsFlow):
+    """Change place, radius and sources."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _errors(user_input)
+            if not errors:
+                return self.async_create_entry(data=_clean(user_input))
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_schema(self.hass, dict(user_input or self.config_entry.options)),
+            errors=errors,
+        )

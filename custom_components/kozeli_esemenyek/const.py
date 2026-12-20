@@ -1,0 +1,32 @@
+"""Constants for the Közeli események integration."""
+from __future__ import annotations
+
+DOMAIN = "kozeli_esemenyek"
+VERSION = "0.1.0"
+TIMEZONE = "Europe/Budapest"
+USER_AGENT = f"Mozilla/5.0 (compatible; HomeAssistant-kozeli_esemenyek/{VERSION})"
+
+UTINFORM_URL = "https://www.utinform.hu/api/public/situations/{path}"
+KATVED_URL = "https://www.katasztrofavedelem.hu/modules/vesz/esemenyterkep"
+
+CONF_USE_HOME = "use_home"
+CONF_LOCATION = "location"
+CONF_ROAD_RADIUS = "road_radius"
+CONF_KATVED_RADIUS = "katved_radius"
+CONF_SOURCES = "sources"
+CONF_OBSTRUCTIONS = "obstructions"
+CONF_SCAN_INTERVAL = "scan_interval"
+
+SOURCE_UTINFORM = "utinform"
+SOURCE_KATVED = "katved"
+SOURCES = [SOURCE_UTINFORM, SOURCE_KATVED]
+
+DEFAULT_ROAD_RADIUS = 15  # km
+DEFAULT_KATVED_RADIUS = 7  # km
+DEFAULT_SCAN_INTERVAL = 5  # minutes
+MIN_SCAN_INTERVAL = 5
+MAX_SCAN_INTERVAL = 60
+MAX_ITEMS = 15
+
+EVENT_NEW = f"{DOMAIN}_uj_esemeny"
+CARD_URL = f"/{DOMAIN}/kozeli-esemenyek-card.js"

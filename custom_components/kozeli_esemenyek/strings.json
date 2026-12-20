@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Közeli események",
+        "description": "Accidents and obstructions from Útinform, plus disaster-management events near you.",
+        "data": {
+          "use_home": "Use the home location",
+          "location": "Other location (if not home)",
+          "sources": "Sources",
+          "road_radius": "Road events radius",
+          "katved_radius": "Disaster-management radius",
+          "obstructions": "Also non-accident obstructions",
+          "scan_interval": "Update interval (minutes)"
+        },
+        "data_description": {
+          "use_home": "When on, the Home Assistant home location is used and no coordinates are stored. When off, the point picked on the map below.",
+          "location": "Only used when the switch above is off.",
+          "road_radius": "Útinform accidents and obstructions within this distance",
+          "katved_radius": "Fires, technical rescues etc. within this distance",
+          "obstructions": "Road works and restrictions older than 3 days are never shown.",
+          "scan_interval": "Please do not poll the sources too often"
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Select at least one source.",
+      "no_location": "Pick a location on the map."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "use_home": "Use the home location",
+          "location": "Other location (if not home)",
+          "sources": "Sources",
+          "road_radius": "Road events radius",
+          "katved_radius": "Disaster-management radius",
+          "obstructions": "Also non-accident obstructions",
+          "scan_interval": "Update interval (minutes)"
+        },
+        "data_description": {
+          "use_home": "When on, the Home Assistant home location is used and no coordinates are stored. When off, the point picked on the map below.",
+          "location": "Only used when the switch above is off.",
+          "road_radius": "Útinform accidents and obstructions within this distance",
+          "katved_radius": "Fires, technical rescues etc. within this distance",
+          "obstructions": "Road works and restrictions older than 3 days are never shown.",
+          "scan_interval": "Please do not poll the sources too often"
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Select at least one source.",
+      "no_location": "Pick a location on the map."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "road_events": {
+        "name": "Road events"
+      },
+      "katved_events": {
+        "name": "Disaster-management events"
+      }
+    },
+    "binary_sensor": {
+      "accident_nearby": {
+        "name": "Accident nearby"
+      }
+    }
+  },
+  "selector": {
+    "sources": {
+      "options": {
+        "utinform": "Útinform (accidents, obstructions)",
+        "katved": "Disaster management (fires, rescues)"
+      }
+    }
+  }
+}
