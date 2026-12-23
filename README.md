@@ -193,7 +193,9 @@ link: https://www.utinform.hu/hu/map?…
 
 ## Kártya
 
-A kártya automatikusan betöltődik, nem kell külön erőforrásként felvenni. A kártyaválasztóban **Közeli események** néven találod, és a szerkesztőjében minden fontos beállítás kattintással megadható. YAML-ban ennyi elég:
+> **Nem látod a kártyát?** Előbb az integrációt kell hozzáadni a **Beállítások → Eszközök és szolgáltatások** alatt, a HACS csak letölti. Utána frissítsd az oldalt, telefonon zárd be és nyisd meg az alkalmazást. A kártya magától bekerül a **Beállítások → Irányítópultok → ⋮ → Erőforrások** közé. Ha az erőforrásaidat YAML-ban vezeted, neked kell felvenned: `/kozeli_esemenyek/kozeli-esemenyek-card.js`, típusa `module`.
+
+A kártyaválasztóban **Közeli események** néven találod, és a szerkesztőjében minden fontos beállítás kattintással megadható. YAML-ban ennyi elég:
 
 ```yaml
 type: custom:kozeli-esemenyek-card
