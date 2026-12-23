@@ -91,3 +91,72 @@ def test_segments():
     assert {i["hely"] for i in items} == {"M7 50,0 km", "M7 112,0 km"}
     # the radius view is unaffected
     assert parser.parse_utinform(data, *HOME, 1, NOW, segments=segs) == []
+
+
+DAY = 86400
+
+
+def work(fid, km, end, start_day, days, road="M3", rtype="CONSTRUCTIONWORKS", **props):
+    return feature(
+        fid, rtype, 47.7, 19.6, road=road, km=km, m=0, endPointKm=end, endPointM=0, disId=fid,
+        overallStartTimeEpoch=NOW + start_day * DAY, overallEndTimeEpoch=NOW + (start_day + days) * DAY, **props,
+    )
+
+
+def test_works():
+    active = [
+        work("run", 50, 56, -100, 400, directionRelativeOnLinearSection="ALIGNED"),
+        work("run-again", 50.5, 56, -95, 420, directionRelativeOnLinearSection="ALIGNED"),
+        work("run-left", 50, 56, -101, 400, directionRelativeOnLinearSection="OPPOSITE"),
+        work("newer", 80, 81, -3, 10, rtype="MAINTENANCEWORKS", secondaryType="roadMainteneceType.REPAIR_WORK.BRIDGE"),
+        work("short", 60, 109, 0, 0.3, rtype="MAINTENANCEWORKS"),
+        work("other-road", 50, 56, -1, 40, road="3"),
+        work("over", 50, 56, -40, 30),
+        feature("acc", "ACCIDENT", 47.7, 19.6, road="M3", km=50),
+    ]
+    planned = [work("later", 20, 30, 40, 35), work("soon", 30, 31, 1, 7), work("newer", 80, 81, -3, 10)]
+    planned.append(feature("event", "PUBLICEVENT", 47.7, 19.6, road="M3", km=50, overallStartTimeEpoch=NOW + DAY))
+    segs = [parser.parse_segment("M3")]
+    items = parser.parse_works(active, planned, *HOME, NOW, segs, 2)
+    assert [i["ids"] for i in items] == [["soon"], ["later"], ["newer"], ["run", "run-again"], ["run-left"]]
+    assert [i["tervezett"] for i in items] == [True, True, False, False, False]
+    assert [i["napok_mulva"] for i in items] == [1, 40, 0, 0, 0]
+    assert [i["hossz"] for i in items] == ["7 nap", "5 hét", "10 nap", "14 hónap", "13 hónap"]
+    assert items[2]["munka"] == "híd" and items[2]["tipus"] == "Útkarbantartás"
+    assert items[3]["hely"] == "M3 50,0–56,0 km"
+    assert not any(k.startswith("_") for i in items for k in i)
+    assert "short" in [i["id"] for i in parser.parse_works(active, planned, *HOME, NOW, segs, 0)]
+
+
+@pytest.mark.parametrize(("days", "text"), [(0.3, "1 napnál rövidebb"), (1, "1 nap"), (42, "6 hét"), (90, "3 hónap"), (913, "2,5 év")])
+def test_duration(days, text):
+    assert parser.duration_text(days) == text
+
+
+@pytest.mark.parametrize(
+    ("road", "name", "direction", "text"),
+    [
+        ("M1", "M1 autópálya /Budapest-Hegyeshalom/", "ALIGNED", "Hegyeshalom felé (jobb oldal)"),
+        ("M1", "M1 autópálya /Budapest-Hegyeshalom/", "OPPOSITE", "Budapest felé (bal oldal)"),
+        ("M7", "M7 autópálya /Budapest-Letenye/", "BOTH", "mindkét irány"),
+        ("M70", "M70 autópálya /Letenye (M7) - Tornyiszentmiklós/", "OPPOSITE", "Letenye felé (bal oldal)"),
+        ("M31", "M31 autópálya /M0 - M3 között/", "ALIGNED", "M3 felé (jobb oldal)"),
+        ("M4", "M4 gyorsforg. út /Bp-Kisújszállás/B.újfalu-Nagykereki/", "ALIGNED", "Nagykereki felé (jobb oldal)"),
+        ("M0", "M0 autóút körgyűrű /M1 - 11 sz. főút között/", "OPPOSITE", "M1 felé (bal oldal)"),
+        ("2", "Budapest-Vác-Rétság-Hont elsőrendű főút", "ALIGNED", "Hont felé (jobb oldal)"),
+        ("10453", 'M1 Tatabánya I. csp. "D" bal felhajtó', "ALIGNED", "növekvő km irány (jobb oldal)"),
+        ("M7", "", None, ""),
+    ],
+)
+def test_direction(road, name, direction, text):
+    props = {"roadNumber": road, "roadName": name, "directionRelativeOnLinearSection": direction}
+    assert parser.direction_text(props) == text
+
+
+def test_direction_of_grouped_events():
+    def ev(fid, direction):
+        return feature(fid, "ACCIDENT", 47.46, 18.95, directionRelativeOnLinearSection=direction)
+
+    for a, b, text in (("ALIGNED", "ALIGNED", "növekvő km irány (jobb oldal)"), ("ALIGNED", "OPPOSITE", "mindkét irány")):
+        items = parser.parse_utinform({"accident": [ev("a", a), ev("b", b)], "active": []}, *HOME, 15, NOW)
+        assert [i["irany"] for i in items] == [text]
