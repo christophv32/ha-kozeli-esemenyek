@@ -11,6 +11,8 @@
           "road_radius": "Közúti események sugara",
           "katved_radius": "Katasztrófavédelmi események sugara",
           "segments": "Figyelt útszakaszok",
+          "works": "Útépítések és karbantartások is a figyelt útszakaszokon",
+          "works_min_days": "Az útmunka legalább ennyi napig tartson",
           "obstructions": "Nem baleseti akadályok is (pl. lezárás, akadályozó jármű)",
           "scan_interval": "Frissítés gyakorisága (perc)"
         },
@@ -20,6 +22,8 @@
           "road_radius": "Útinform balesetek és akadályok ezen a távolságon belül",
           "katved_radius": "Tűz, műszaki mentés stb. ezen a távolságon belül",
           "segments": "Nem kötelező. Soronként egy, távolságtól függetlenül: M7 0-110 (kilométerszelvények), M7 (a teljes út) vagy névvel: Siófok–Budapest: M7 0-110",
+          "works": "A folyamatban lévő és az előre bejelentett munkák külön „Útmunkák” szenzorba kerülnek.",
+          "works_min_days": "Az ennél rövidebb munkákat (pl. kátyúzás) nem mutatja. 0 = mindet mutatja.",
           "obstructions": "Az útépítéseket és a 3 napnál régebbi korlátozásokat ekkor sem mutatja.",
           "scan_interval": "Kérjük, ne kérdezd túl sűrűn a forrásokat"
         }
@@ -29,7 +33,8 @@
       "no_sources": "Legalább egy forrást jelölj ki.",
       "no_location": "Válassz helyet a térképen.",
       "invalid_segment": "Nem érthető útszakasz. Így add meg: M7 0-110, 2 20-60 vagy Név: M7 0-110",
-      "segments_need_utinform": "Az útszakaszokhoz az Útinform forrás is kell."
+      "segments_need_utinform": "Az útszakaszokhoz az Útinform forrás is kell.",
+      "works_need_segments": "Az útmunkákhoz adj meg legalább egy útszakaszt."
     }
   },
   "options": {
@@ -43,6 +48,8 @@
           "road_radius": "Közúti események sugara",
           "katved_radius": "Katasztrófavédelmi események sugara",
           "segments": "Figyelt útszakaszok",
+          "works": "Útépítések és karbantartások is a figyelt útszakaszokon",
+          "works_min_days": "Az útmunka legalább ennyi napig tartson",
           "obstructions": "Nem baleseti akadályok is (pl. lezárás, akadályozó jármű)",
           "scan_interval": "Frissítés gyakorisága (perc)"
         },
@@ -52,6 +59,8 @@
           "road_radius": "Útinform balesetek és akadályok ezen a távolságon belül",
           "katved_radius": "Tűz, műszaki mentés stb. ezen a távolságon belül",
           "segments": "Nem kötelező. Soronként egy, távolságtól függetlenül: M7 0-110 (kilométerszelvények), M7 (a teljes út) vagy névvel: Siófok–Budapest: M7 0-110",
+          "works": "A folyamatban lévő és az előre bejelentett munkák külön „Útmunkák” szenzorba kerülnek.",
+          "works_min_days": "Az ennél rövidebb munkákat (pl. kátyúzás) nem mutatja. 0 = mindet mutatja.",
           "obstructions": "Az útépítéseket és a 3 napnál régebbi korlátozásokat ekkor sem mutatja.",
           "scan_interval": "Kérjük, ne kérdezd túl sűrűn a forrásokat"
         }
@@ -61,7 +70,8 @@
       "no_sources": "Legalább egy forrást jelölj ki.",
       "no_location": "Válassz helyet a térképen.",
       "invalid_segment": "Nem érthető útszakasz. Így add meg: M7 0-110, 2 20-60 vagy Név: M7 0-110",
-      "segments_need_utinform": "Az útszakaszokhoz az Útinform forrás is kell."
+      "segments_need_utinform": "Az útszakaszokhoz az Útinform forrás is kell.",
+      "works_need_segments": "Az útmunkákhoz adj meg legalább egy útszakaszt."
     }
   },
   "entity": {
@@ -71,6 +81,9 @@
       },
       "segment_events": {
         "name": "Útszakasz események"
+      },
+      "road_works": {
+        "name": "Útmunkák"
       },
       "katved_events": {
         "name": "Katasztrófavédelmi események"
