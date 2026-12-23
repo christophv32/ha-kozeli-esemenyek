@@ -136,7 +136,7 @@ M7
 - Az útépítések és karbantartások alapból itt sem jelennek meg, de [bekapcsolhatók](#útépítések-és-karbantartások).
 - A csomópontok fel- és lehajtóinak, valamint a pihenőhelyeknek saját útszámuk van az Útinformnál, ezért ezek eseményei nem tartoznak az autópályához.
 - A találatok külön szenzorba kerülnek, így a „Baleset a közelben” továbbra is csak a környékedről szól.
-- A kártyán a `segment_entity` opcióval jelennek meg ([részletek](#kártya)):
+- A kártyán maguktól megjelennek:
 
 <img src="images/utszakasz-kartya.png" alt="Útszakasz események a kártyán" width="480">
 
@@ -151,15 +151,7 @@ Ha előre tudni szeretnéd, hol fogják feltúrni az utadat: a figyelt útszakas
 
 <img src="images/utmunkak-beallitas.png" alt="Útépítések és karbantartások bekapcsolása a beállításoknál" width="480">
 
-Megjelenik az **Útmunkák** szenzor. A `works_entity` opcióval az útmunkák **ugyanarra a kártyára** kerülnek, a balesetek és akadályok alá:
-
-```yaml
-type: custom:kozeli-esemenyek-card
-entity: sensor.kozeli_esemenyek_kozuti_esemenyek
-katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
-segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek
-works_entity: sensor.kozeli_esemenyek_utmunkak
-```
+Az útmunkák maguktól megjelennek a kártyán, a balesetek és akadályok alatt. Ha [külön kártyán](#útmunkák-külön-kártyán) szeretnéd őket, azt is lehet.
 
 <img src="images/utmunkak-kartya.png" alt="Balesetek és útmunkák egy kártyán" width="480">
 
@@ -201,23 +193,45 @@ link: https://www.utinform.hu/hu/map?…
 
 ## Kártya
 
-A kártya automatikusan betöltődik, nem kell külön erőforrásként felvenni. A kártyaválasztóban **Közeli események** néven találod, vagy YAML-ban:
+A kártya automatikusan betöltődik, nem kell külön erőforrásként felvenni. A kártyaválasztóban **Közeli események** néven találod, és a szerkesztőjében minden fontos beállítás kattintással megadható. YAML-ban ennyi elég:
 
 ```yaml
 type: custom:kozeli-esemenyek-card
-entity: sensor.kozeli_esemenyek_kozuti_esemenyek
-katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
-segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek   # csak ha figyelsz útszakaszt
-works_entity: sensor.kozeli_esemenyek_utmunkak   # csak ha bekapcsoltad az útmunkákat
 ```
+
+Alapból **minden egy kártyán van**: a közeli események, a figyelt útszakaszok és az útmunkák. A szenzorokat magától megtalálja, és csak azt mutatja, amit az integrációnál bekapcsoltál.
+
+### Útmunkák külön kártyán
+
+A kártya szerkesztőjében az **Útmunkák** választóval állítható:
+
+<img src="images/kartya-szerkeszto.png" alt="Az Útmunkák választó a kártya szerkesztőjében" width="640">
+
+1. A meglévő kártyán válaszd a **Külön kártyán** lehetőséget.
+2. Adj hozzá egy második **Közeli események** kártyát, és ott válaszd a **Csak útmunkák** lehetőséget.
+
+YAML-ban:
+
+```yaml
+type: custom:kozeli-esemenyek-card
+works: separate   # ezen nem látszanak az útmunkák
+```
+
+```yaml
+type: custom:kozeli-esemenyek-card
+works: only       # ezen csak az útmunkák látszanak
+```
+
+### A kártya beállításai
 
 | Opció | Alapérték | Leírás |
 | --- | --- | --- |
-| `entity` | – | Közúti események szenzor |
-| `katved_entity` | – | Katasztrófavédelmi szenzor (opcionális) |
-| `segment_entity` | – | Útszakasz szenzor (opcionális) |
-| `works_entity` | – | Útmunkák szenzor (opcionális) |
-| `title` | `Közeli események` | Fejléc |
+| `works` | `same` | Útmunkák: `same` = ezen a kártyán, `separate` = itt nem látszanak, `only` = csak az útmunkák |
+| `entity` | automatikus | Közúti események szenzor. Több figyelt helynél add meg, melyiket mutassa |
+| `katved_entity` | automatikus | Katasztrófavédelmi szenzor. Ha az `entity` meg van adva, ezt is add meg |
+| `segment_entity` | automatikus | Útszakasz szenzor |
+| `works_entity` | automatikus | Útmunkák szenzor |
+| `title` | `Közeli események` / `Útmunkák` | Fejléc |
 | `max_items` | `5` | Ennyi eseményt mutat, a többit „+N további” sorral jelzi |
 | `max_works` | `5` | Ennyi útmunkát mutat |
 | `show_links` | `true` | Térkép / Útinform / Katasztrófavédelem gombok |
