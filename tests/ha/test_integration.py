@@ -13,7 +13,7 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.kozeli_esemenyek.const import CARD_URL, DOMAIN, EVENT_NEW
 
-from ..fixtures import HOME, KATVED_HTML, NOW, UTINFORM
+from ..fixtures import HOME, KATVED_HTML, NOW, UTINFORM, feature
 
 STATE = {"utinform": UTINFORM}
 
@@ -136,3 +136,51 @@ async def test_card_served(hass: HomeAssistant, hass_client, mock_api):
     assert resp.status == 200
     assert "kozeli-esemenyek-card" in await resp.text()
 
+
+
+SEGMENT_SENSOR = "sensor.kozeli_esemenyek_road_segment_events"
+
+
+async def test_segments(hass: HomeAssistant, mock_api):
+    events = []
+    hass.bus.async_listen(EVENT_NEW, lambda e: events.append(e.data))
+    result = await _setup(hass, segments=["Balaton: M7 0-110", " ", "3"])
+    assert result["options"]["segments"] == ["Balaton: M7 0-110", "3"]
+    state = hass.states.get(SEGMENT_SENSOR)
+    assert state.state == "1"  # veh-1 on road 3
+    assert state.attributes["szakaszok"] == {"Balaton": 0, "3. sz. út": 1}
+
+    new = copy.deepcopy(UTINFORM)
+    new["accident"].append(feature("m7-1", "ACCIDENT", 46.92, 18.12, road="M7", km=100, m=0))  # far from home
+    new["accident"].append(feature("r3-1", "ACCIDENT", 47.52, 19.10, road="3", km=8, m=0))  # nearby and on a segment
+    STATE["utinform"] = new
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert {(e["id"], e["forras"]) for e in events} == {("m7-1", "szakasz"), ("r3-1", "utinform")}
+    assert len(events) == 2
+    assert hass.states.get(SEGMENT_SENSOR).state == "3"
+    assert hass.states.get("binary_sensor.kozeli_esemenyek_accident_nearby").attributes["darab"] == 2
+
+    # emptied in the options: the watched segments are gone
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"use_home": True, "sources": ["utinform"], "road_radius": 15, "katved_radius": 7, "obstructions": True, "scan_interval": 5},
+    )
+    await hass.async_block_till_done()
+    assert result["data"]["segments"] == []
+
+
+@pytest.mark.parametrize(
+    ("sources", "segments", "error"),
+    [(["utinform"], ["Siófok-Budapest"], "invalid_segment"), (["katved"], ["M7"], "segments_need_utinform")],
+)
+async def test_segment_errors(hass: HomeAssistant, mock_api, sources, segments, error):
+    result = await _setup(hass, sources=sources, segments=segments)
+    assert result["errors"] == {"segments": error}
+
+
+async def test_no_segment_sensor_without_segments(hass: HomeAssistant, mock_api):
+    await _setup(hass)
+    assert hass.states.get(SEGMENT_SENSOR) is None
