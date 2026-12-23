@@ -13,6 +13,7 @@
     .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
     .hd ha-icon { color: var(--kz-accent, var(--error-color, #db4437)); }
     .hd.ok ha-icon { color: var(--success-color, #43a047); }
+    .hd.wk ha-icon { color: var(--warning-color, #ff9f0a); }
     .hd b { font-size: 18px; flex: 1; }
     .hd small { opacity: .6; font-size: 12.5px; }
     .it { background: var(--secondary-background-color, rgba(127,127,127,.08)); border-radius: 14px;
@@ -50,28 +51,51 @@
 
   class KozeliEsemenyekCard extends HTMLElement {
     setConfig(config) {
-      this._config = { title: "Közeli események", max_items: 5, max_works: 5, show_links: true, hide_when_empty: false, style: "default", ...config };
-      if (!this._config.entity && !this._config.katved_entity && !this._config.segment_entity && !this._config.works_entity) {
-        throw new Error("Adj meg legalább egy entitást (entity, katved_entity, segment_entity vagy works_entity).");
-      }
+      const only = config.works === "only";
+      this._config = {
+        title: only ? "Útmunkák" : "Közeli események",
+        max_items: 5, max_works: 5, show_links: true, hide_when_empty: false, style: "default", works: "same",
+        ...config,
+      };
+      this._found = null;
+      this._key = null;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    }
+
+    /* Az integráció szenzorai: amit a beállítás nem ad meg, azt ugyanannál a helynél (eszköznél) keressük meg. */
+    _entities(hass) {
+      if (this._found && this._registry === hass.entities) return this._found;
+      this._registry = hass.entities;
+      const c = this._config;
+      const all = Object.values(hass.entities || {}).filter((e) => e.platform === "kozeli_esemenyek");
+      const given = [c.entity, c.katved_entity, c.segment_entity, c.works_entity].filter(Boolean);
+      const known = all.find((e) => given.includes(e.entity_id));
+      // ha megadtak szenzort, de nem ismerjük fel, nem találgatunk
+      const device = known ? known.device_id : given.length ? null : (all[0] || {}).device_id;
+      const auto = (key) => (all.find((e) => device && e.device_id === device && e.translation_key === key) || {}).entity_id;
+      const only = c.works === "only";
+      this._found = {
+        road: only ? null : c.entity || (given.length ? null : auto("road_events")),
+        kat: only ? null : c.katved_entity || (given.length ? null : auto("katved_events")),
+        seg: only ? null : c.segment_entity || auto("segment_events"),
+        wrk: c.works === "separate" ? null : c.works_entity || auto("road_works"),
+      };
+      return this._found;
     }
 
     set hass(hass) {
       this._hass = hass;
-      const c = this._config;
-      const road = c.entity ? hass.states[c.entity] : null;
-      const kat = c.katved_entity ? hass.states[c.katved_entity] : null;
-      const seg = c.segment_entity ? hass.states[c.segment_entity] : null;
-      const wrk = c.works_entity ? hass.states[c.works_entity] : null;
-      const key = [road, kat, seg, wrk].map((s) => s && s.last_updated).join("|");
+      const ids = this._entities(hass);
+      const states = [ids.road, ids.kat, ids.seg, ids.wrk].map((id) => (id && hass.states[id]) || null);
+      const key = states.map((x) => x && x.last_updated).join("|");
       if (key === this._key) return;
       this._key = key;
-      this._render(road, kat, seg, wrk);
+      this._render(...states);
     }
 
     _render(road, kat, seg, wrk) {
       const c = this._config;
+      const only = c.works === "only";
       const ri = ((road && road.attributes.items) || []).map((i) => ({ ...i, _src: "road" }));
       const ki = ((kat && kat.attributes.items) || []).map((i) => ({ ...i, _src: "kat" }));
       // közeli és figyelt szakaszon is lévő esemény csak egyszer
@@ -98,8 +122,11 @@
         ? `--kz-glass-alpha:${c.glass_opacity ?? 0.1};--kz-glass-blur:${c.glass_blur ?? 18}px`
         : "";
       let html = `<style>${CSS}${glass ? GLASS : ""}</style><ha-card style="${vars}">`;
-      html += `<div class="hd ${all.length ? "" : "ok"}"><ha-icon icon="${all.length ? "mdi:car-emergency" : "mdi:check-circle-outline"}"></ha-icon><b>${esc(c.title)}</b>${updated ? `<small>${esc(updated)}</small>` : ""}</div>`;
-      if (!all.length && (road || kat || seg || !works.length)) html += `<div class="empty">Nincs esemény${seg ? "" : " a közelben"}.</div>`;
+      const icon = all.length ? "mdi:car-emergency" : only && works.length ? "mdi:excavator" : "mdi:check-circle-outline";
+      html += `<div class="hd ${all.length ? "" : only && works.length ? "wk" : "ok"}"><ha-icon icon="${icon}"></ha-icon><b>${esc(c.title)}</b>${updated ? `<small>${esc(updated)}</small>` : ""}</div>`;
+      if (only) {
+        if (!works.length) html += `<div class="empty">${wrk ? "Nincs útmunka a figyelt útszakaszokon." : "Az útmunkák nincsenek bekapcsolva az integráció beállításainál."}</div>`;
+      } else if (!all.length) html += `<div class="empty">Nincs esemény${seg ? "" : " a közelben"}.</div>`;
       for (const i of all.slice(0, c.max_items)) {
         const isKat = i._src === "kat";
         const color = i.baleset || isKat ? "var(--error-color, #ff453a)" : "var(--warning-color, #ff9f0a)";
@@ -116,7 +143,7 @@
       }
       if (all.length > c.max_items) html += `<div class="m" style="margin-top:8px">+${all.length - c.max_items} további esemény</div>`;
       if (works.length) {
-        html += `<div class="sec"><ha-icon icon="mdi:excavator"></ha-icon>Útmunkák</div>`;
+        if (!only) html += `<div class="sec"><ha-icon icon="mdi:excavator"></ha-icon>Útmunkák</div>`;
         for (const i of works.slice(0, c.max_works)) {
           const when = !i.tervezett ? "folyamatban" : i.napok_mulva === 0 ? "ma kezdődik" : i.napok_mulva === 1 ? "holnap kezdődik" : `${i.napok_mulva} nap múlva`;
           html += `<div class="it" style="--c:${i.tervezett ? "var(--info-color, #039be5)" : "var(--warning-color, #ff9f0a)"}"><div class="t">${esc(i.tipus + (i.munka ? ` (${i.munka})` : ""))}<small>${esc(when)}</small></div>`;
@@ -137,15 +164,52 @@
       return 3;
     }
 
-    static getStubConfig(hass) {
-      const ids = Object.keys(hass.states);
-      const segment = ids.find((e) => e.startsWith("sensor.kozeli_esemenyek") && /utszakasz_esemenyek|road_segment_events/.test(e));
-      const works = ids.find((e) => e.startsWith("sensor.kozeli_esemenyek") && /utmunkak|road_works/.test(e));
+    static getStubConfig() {
+      return { works: "same" };
+    }
+
+    /* A kártya vizuális szerkesztője */
+    static getConfigForm() {
+      const opts = (o) => ({ select: { mode: "dropdown", options: Object.entries(o).map(([value, label]) => ({ value, label })) } });
+      const sensor = { entity: { filter: { integration: "kozeli_esemenyek", domain: "sensor" } } };
+      const num = { number: { min: 1, max: 15, mode: "box" } };
+      const labels = {
+        works: "Útmunkák",
+        title: "Cím",
+        entity: "Közúti események szenzor",
+        katved_entity: "Katasztrófavédelmi szenzor",
+        max_items: "Ennyi eseményt mutat",
+        max_works: "Ennyi útmunkát mutat",
+        show_links: "Térkép és Útinform gombok",
+        hide_when_empty: "Eltűnik, ha nincs mit mutatni",
+        style: "Stílus",
+      };
+      const helpers = {
+        works: "Alapból ezen a kártyán vannak. Külön kártyához: itt válaszd a „Külön kártyán” lehetőséget, majd adj hozzá egy második kártyát „Csak útmunkák” beállítással.",
+        entity: "Üresen hagyva magától megtalálja. Több figyelt helynél itt választhatsz.",
+      };
       return {
-        entity: ids.find((e) => e.startsWith("sensor.kozeli_esemenyek") && /kozuti_esemenyek|road_events/.test(e)) || "",
-        katved_entity: ids.find((e) => e.startsWith("sensor.kozeli_esemenyek") && /katasztrofavedelmi|disaster_management/.test(e)) || "",
-        ...(works ? { works_entity: works } : {}),
-        ...(segment ? { segment_entity: segment } : {}),
+        schema: [
+          {
+            name: "works",
+            default: "same",
+            selector: opts({
+              same: "Ezen a kártyán, az események alatt",
+              separate: "Külön kártyán (itt nem látszanak)",
+              only: "Csak útmunkák (ez a külön kártya)",
+            }),
+          },
+          { name: "title", selector: { text: {} } },
+          { name: "entity", selector: sensor },
+          { name: "katved_entity", selector: sensor },
+          { name: "max_items", selector: num },
+          { name: "max_works", selector: num },
+          { name: "show_links", default: true, selector: { boolean: {} } },
+          { name: "hide_when_empty", selector: { boolean: {} } },
+          { name: "style", default: "default", selector: opts({ default: "Alap", glass: "Üveg" }) },
+        ],
+        computeLabel: (s) => labels[s.name] || s.name,
+        computeHelper: (s) => helpers[s.name],
       };
     }
   }
