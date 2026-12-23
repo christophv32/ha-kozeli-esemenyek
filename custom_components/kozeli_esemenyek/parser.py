@@ -80,6 +80,42 @@ def _km(props: dict, which: str) -> float | None:
     return float(props[f"{which}PointKm"]) + float(props.get(f"{which}PointM") or 0) / 1000
 
 
+BOTH_WAYS = "mindkét irány"
+# Road ends where Útinform's road name is not a plain "from-to"
+ROAD_ENDS = {
+    "M0": ("M1", "11-es főút"),
+    "M4": ("Budapest", "Nagykereki"),
+    "M43": ("Szeged", "Nagylak"),
+}
+
+
+def _road_ends(road: str, name: str) -> tuple[str, str] | None:
+    """First and last place of the road, in the direction of the growing kilometres."""
+    if road in ROAD_ENDS:
+        return ROAD_ENDS[road]
+    match = re.search(r"/([^/]+)/\s*$", name) or re.match(
+        r"(.+?)\s+(?:elsőrendű|másodrendű|összekötő|bekötő)\b", name
+    )
+    if not match or "csp" in name:
+        return None
+    places = re.sub(r"\([^)]*\)|\bközött\b", "", match[1])
+    parts = [p.strip() for p in re.split(r"\s*[-–]\s*", places) if p.strip()]
+    return (parts[0], parts[-1]) if len(parts) > 1 else None
+
+
+def direction_text(props: dict) -> str:
+    """``Hegyeshalom felé (jobb oldal)``; the right side is where the kilometres grow."""
+    direction = props.get("directionRelativeOnLinearSection")
+    if direction == "BOTH":
+        return BOTH_WAYS
+    if direction not in ("ALIGNED", "OPPOSITE"):
+        return ""
+    right = direction == "ALIGNED"
+    ends = _road_ends(str(props.get("roadNumber") or ""), props.get("roadName") or "")
+    towards = f"{ends[1] if right else ends[0]} felé" if ends else ("növekvő km irány" if right else "csökkenő km irány")
+    return f"{towards} ({'jobb' if right else 'bal'} oldal)"
+
+
 def _matching_segments(props: dict, segments: list[dict[str, Any]]) -> list[str]:
     """Labels of the segments that the event touches."""
     road = str(props.get("roadNumber") or "").replace(" ", "").upper()
@@ -207,6 +243,7 @@ def parse_utinform(
                     "baleset": accident,
                     "ut": props.get("roadName") or "",
                     "hely": hely.strip(),
+                    "irany": direction_text(props),
                     "reszletek": _details(props, now),
                     "szakaszok": on_segments,
                     "tav_km": round(dist, 1),
@@ -247,6 +284,8 @@ def group_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         main = dict(group[0])
         main["reszletek"] = list(main["reszletek"])
         main["szakaszok"] = list(dict.fromkeys(s for g in group for s in g["szakaszok"]))
+        sides = {g["irany"] for g in group if g["irany"]}
+        main["irany"] = sides.pop() if len(sides) == 1 else (BOTH_WAYS if sides else "")
         main["ids"] = [g["id"] for g in group]
         if len(group) > 1:
             kms = [k for k in (_km_from_hely(g["hely"]) for g in group) if k is not None]
@@ -327,3 +366,144 @@ def parse_katved(html: str, lat: float, lon: float, radius_km: float) -> list[di
         )
     items.sort(key=lambda x: x["tav_km"])
     return items
+
+
+WORK_TYPES = {"CONSTRUCTIONWORKS": "Útépítés", "MAINTENANCEWORKS": "Útkarbantartás"}
+# Last part of Útinform's secondaryType; what is missing here is simply not shown
+WORK_DETAILS = {
+    "BRIDGE": "híd",
+    "BURIED_CABLES": "kábelfektetés",
+    "BURIED_SERVICES": "közműépítés",
+    "GAS_MAIN_WORK": "gázvezeték",
+    "WATER_MAIN": "vízvezeték",
+    "INTERCHANGE": "csomópont",
+    "POTHOLEFILLINGWORK": "kátyúzás",
+    "GAPFILLINGWORK": "hézagkiöntés",
+    "TARINGWORK": "burkolatjavítás",
+    "CRASH_BARRIER": "szalagkorlát",
+    "ROADSIDE_EQUIPMENT": "út menti berendezések",
+    "ROADSIDE_EMBANKMENT": "rézsű",
+    "DRAINANDVERGEMAINTENANCE": "árok és padka",
+    "TREECUTTINGWORK": "fakivágás",
+    "VEGETATIONSURGERYWORK": "növényzet gondozása",
+}
+
+
+def duration_text(days: float) -> str:
+    """``9 nap``, ``5 hét``, ``4 hónap``, ``2,5 év``."""
+    if days < 1:
+        return "1 napnál rövidebb"
+    if days < 14:
+        return f"{round(days)} nap"
+    if days < 60:
+        return f"{round(days / 7)} hét"
+    if days < 700:
+        return f"{round(days / 30.4)} hónap"
+    return f"{round(days / 365.25, 1):g} év".replace(".", ",")
+
+
+def _same_work(a: dict, b: dict) -> bool:
+    """One project is often listed more than once; the two carriageways are kept apart."""
+    if any(a[k] != b[k] for k in ("_road", "irany", "tipus", "tervezett")):
+        return False
+    if abs(a["_start"] - b["_start"]) > 31 * 86400:
+        return False
+    (a0, a1), (b0, b1) = a["_km"], b["_km"]
+    return abs(a0 - b0) <= 1 and abs(a1 - b1) <= 1
+
+
+def parse_works(
+    active: list[dict],
+    planned: list[dict],
+    lat: float,
+    lon: float,
+    now: float,
+    segments: list[dict[str, Any]],
+    min_days: float = 0,
+) -> list[dict[str, Any]]:
+    """Running and planned road works on the segments: planned first, soonest first."""
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for feature in [*active, *planned]:
+        props = feature.get("properties") or {}
+        rtype = props.get("situationRecordType") or ""
+        start, end = props.get("overallStartTimeEpoch"), props.get("overallEndTimeEpoch")
+        # disId stays the same when Útinform publishes a new version of the record
+        work_id = str(props.get("disId") or props.get("id"))
+        if rtype not in WORK_TYPES or not start or work_id in seen or (end and end < now):
+            continue
+        # without an end date it is not a short job
+        if end and (end - start) / 86400 < min_days:
+            continue
+        on_segments = _matching_segments(props, segments)
+        point = _coords(feature)
+        if not on_segments or not point:
+            continue
+        seen.add(work_id)
+        road = str(props.get("roadNumber") or "")
+        km = [k for k in (_km(props, "start"), _km(props, "end")) if k is not None]
+        details = []
+        restricted, lanes = props.get("numberOfLanesRestricted"), props.get("originalNumberOfLanes")
+        if restricted and lanes:
+            details.append(f"{restricted} sáv lezárva ({lanes} sávból)")
+        if props.get("temporarySpeedLimit"):
+            details.append(f"{props['temporarySpeedLimit']} km/h sebességkorlátozás")
+        text = (props.get("generalPublicCommentHu") or props.get("titleHu") or props.get("description") or "").strip()
+        if text:
+            details.append(text)
+        items.append(
+            {
+                "id": work_id,
+                "ids": [work_id],
+                "tipus": WORK_TYPES[rtype],
+                "munka": WORK_DETAILS.get((props.get("secondaryType") or "").split(".")[-1], ""),
+                "tervezett": start > now,
+                "ut": props.get("roadName") or "",
+                "irany": direction_text(props),
+                "reszletek": details,
+                "szakaszok": on_segments,
+                "tav_km": round(distance_km(lat, lon, point[0], point[1]), 1),
+                "lat": round(point[0], 5),
+                "lon": round(point[1], 5),
+                "terkep": f"https://www.google.com/maps/search/?api=1&query={point[0]:.5f},{point[1]:.5f}",
+                "link": f"https://www.utinform.hu/hu/map?d=0&n=1&l=abcd&v={point[1]:.5f},{point[0]:.5f},13",
+                "_road": road,
+                "_km": (min(km), max(km)) if km else (0.0, 0.0),
+                "_start": start,
+                "_end": end,
+            }
+        )
+
+    groups: list[dict[str, Any]] = []
+    for item in items:
+        for main in groups:
+            if _same_work(main, item):
+                main["ids"].append(item["id"])
+                main["_km"] = (min(main["_km"][0], item["_km"][0]), max(main["_km"][1], item["_km"][1]))
+                main["_start"] = min(main["_start"], item["_start"])
+                main["_end"] = max(main["_end"], item["_end"]) if main["_end"] and item["_end"] else None
+                main["munka"] = main["munka"] or item["munka"]
+                main["tav_km"] = min(main["tav_km"], item["tav_km"])
+                for key in ("reszletek", "szakaszok"):
+                    main[key] += [v for v in item[key] if v not in main[key]]
+                break
+        else:
+            groups.append(item)
+
+    groups.sort(key=lambda x: (0, x["_start"]) if x["tervezett"] else (1, -x["_start"]))
+    today = _local(now).date()
+    for item in groups:
+        road, (lo, hi) = item.pop("_road"), item.pop("_km")
+        start, end = item.pop("_start"), item.pop("_end")
+        span = f"{lo:.1f}" if f"{lo:.1f}" == f"{hi:.1f}" else f"{lo:.1f}–{hi:.1f}"
+        item["hely"] = f"{road}. sz. út" if road.isdigit() else road
+        item["hely"] += " " + span.replace(".", ",") + " km"
+        item["kezdet"] = _local(start).strftime("%Y.%m.%d.")
+        item["vege"] = _local(end).strftime("%Y.%m.%d.") if end else ""
+        item["hossz_nap"] = round((end - start) / 86400, 1) if end else None
+        item["hossz"] = duration_text((end - start) / 86400) if end else ""
+        item["napok_mulva"] = max((_local(start).date() - today).days, 0)
+        item["leiras"] = " · ".join(
+            [f"{item['kezdet']} – {item['vege'] or '?'}" + (f" ({item['hossz']})" if end else ""), *item["reszletek"]]
+        )
+    return groups

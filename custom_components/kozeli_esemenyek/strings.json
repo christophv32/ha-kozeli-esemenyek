@@ -11,6 +11,8 @@
           "road_radius": "Road events radius",
           "katved_radius": "Disaster-management radius",
           "segments": "Watched road segments",
+          "works": "Also road works on the watched segments",
+          "works_min_days": "Minimum length of the road works (days)",
           "obstructions": "Also non-accident obstructions",
           "scan_interval": "Update interval (minutes)"
         },
@@ -20,6 +22,8 @@
           "road_radius": "Útinform accidents and obstructions within this distance",
           "katved_radius": "Fires, technical rescues etc. within this distance",
           "segments": "Optional. One per row, at any distance: M7 0-110 (kilometre markers), M7 (the whole road), or with a name: Siófok–Budapest: M7 0-110",
+          "works": "Running and announced works go to a separate \"Road works\" sensor.",
+          "works_min_days": "Shorter jobs (e.g. pothole filling) are left out. 0 = show all.",
           "obstructions": "Road works and restrictions older than 3 days are never shown.",
           "scan_interval": "Please do not poll the sources too often"
         }
@@ -29,7 +33,8 @@
       "no_sources": "Select at least one source.",
       "no_location": "Pick a location on the map.",
       "invalid_segment": "Road segment not understood. Use M7 0-110, 2 20-60 or Name: M7 0-110",
-      "segments_need_utinform": "Road segments need the Útinform source."
+      "segments_need_utinform": "Road segments need the Útinform source.",
+      "works_need_segments": "Add at least one road segment for the road works."
     }
   },
   "options": {
@@ -43,6 +48,8 @@
           "road_radius": "Road events radius",
           "katved_radius": "Disaster-management radius",
           "segments": "Watched road segments",
+          "works": "Also road works on the watched segments",
+          "works_min_days": "Minimum length of the road works (days)",
           "obstructions": "Also non-accident obstructions",
           "scan_interval": "Update interval (minutes)"
         },
@@ -52,6 +59,8 @@
           "road_radius": "Útinform accidents and obstructions within this distance",
           "katved_radius": "Fires, technical rescues etc. within this distance",
           "segments": "Optional. One per row, at any distance: M7 0-110 (kilometre markers), M7 (the whole road), or with a name: Siófok–Budapest: M7 0-110",
+          "works": "Running and announced works go to a separate \"Road works\" sensor.",
+          "works_min_days": "Shorter jobs (e.g. pothole filling) are left out. 0 = show all.",
           "obstructions": "Road works and restrictions older than 3 days are never shown.",
           "scan_interval": "Please do not poll the sources too often"
         }
@@ -61,7 +70,8 @@
       "no_sources": "Select at least one source.",
       "no_location": "Pick a location on the map.",
       "invalid_segment": "Road segment not understood. Use M7 0-110, 2 20-60 or Name: M7 0-110",
-      "segments_need_utinform": "Road segments need the Útinform source."
+      "segments_need_utinform": "Road segments need the Útinform source.",
+      "works_need_segments": "Add at least one road segment for the road works."
     }
   },
   "entity": {
@@ -71,6 +81,9 @@
       },
       "segment_events": {
         "name": "Road segment events"
+      },
+      "road_works": {
+        "name": "Road works"
       },
       "katved_events": {
         "name": "Disaster-management events"

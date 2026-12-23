@@ -39,5 +39,10 @@ class EventsClient:
             out[kind] = (data or {}).get("features") or []
         return out
 
+    async def async_get_planned(self) -> list[dict]:
+        """GeoJSON features of the situations that have not started yet."""
+        data = await self._get(UTINFORM_URL.format(path="future"), as_json=True)
+        return (data or {}).get("features") or []
+
     async def async_get_katved_html(self) -> str:
         return await self._get(KATVED_URL, as_json=False)

@@ -10,16 +10,17 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, SOURCE_KATVED, SOURCE_SEGMENTS, SOURCE_UTINFORM
+from .const import DOMAIN, SOURCE_KATVED, SOURCE_SEGMENTS, SOURCE_UTINFORM, SOURCE_WORKS
 from .coordinator import EventsCoordinator
 
 ATTRIBUTION = {
     SOURCE_UTINFORM: "Adatforrás: utinform.hu (nem hivatalos integráció)",
     SOURCE_SEGMENTS: "Adatforrás: utinform.hu (nem hivatalos integráció)",
+    SOURCE_WORKS: "Adatforrás: utinform.hu (nem hivatalos integráció)",
     SOURCE_KATVED: "Adatforrás: katasztrofavedelem.hu (nem hivatalos integráció)",
 }
-ICON = {SOURCE_SEGMENTS: "mdi:road-variant", SOURCE_UTINFORM: "mdi:car-emergency", SOURCE_KATVED: "mdi:fire-truck"}
-KEY = {SOURCE_SEGMENTS: "segment_events", SOURCE_UTINFORM: "road_events", SOURCE_KATVED: "katved_events"}
+ICON = {SOURCE_WORKS: "mdi:excavator", SOURCE_SEGMENTS: "mdi:road-variant", SOURCE_UTINFORM: "mdi:car-emergency", SOURCE_KATVED: "mdi:fire-truck"}
+KEY = {SOURCE_WORKS: "road_works", SOURCE_SEGMENTS: "segment_events", SOURCE_UTINFORM: "road_events", SOURCE_KATVED: "katved_events"}
 
 
 def device_info(entry: ConfigEntry) -> DeviceInfo:
@@ -71,10 +72,13 @@ class EventsSensor(CoordinatorEntity[EventsCoordinator], SensorEntity):
             "frissitve": (self.coordinator.data or {}).get("updated"),
             "forras": self.source,
         }
-        if self.source != SOURCE_KATVED:
+        if self.source in (SOURCE_UTINFORM, SOURCE_SEGMENTS):
             attrs["balesetek"] = sum(1 for i in items if i.get("baleset"))
-        if self.source == SOURCE_SEGMENTS:
-            found = self._data.get("all") or []
+        found = self._data.get("all") or []
+        if self.source == SOURCE_WORKS:
+            attrs["tervezett"] = sum(1 for i in found if i["tervezett"])
+            attrs["folyamatban"] = len(found) - attrs["tervezett"]
+        if self.source in (SOURCE_SEGMENTS, SOURCE_WORKS):
             attrs["szakaszok"] = {
                 seg["label"]: sum(1 for i in found if seg["label"] in i["szakaszok"])
                 for seg in self.coordinator.segments

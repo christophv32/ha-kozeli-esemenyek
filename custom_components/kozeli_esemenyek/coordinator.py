@@ -22,20 +22,25 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SEGMENTS,
     CONF_SOURCES,
+    CONF_WORKS,
+    CONF_WORKS_MIN_DAYS,
     DEFAULT_KATVED_RADIUS,
     DEFAULT_ROAD_RADIUS,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_WORKS_MIN_DAYS,
     DOMAIN,
     EVENT_NEW,
+    EVENT_NEW_WORK,
     MAX_ITEMS,
     MIN_SCAN_INTERVAL,
     SOURCE_KATVED,
     SOURCE_SEGMENTS,
     SOURCE_UTINFORM,
+    SOURCE_WORKS,
     SOURCES,
     TIMEZONE,
 )
-from .parser import parse_katved, parse_segment, parse_utinform
+from .parser import parse_katved, parse_segment, parse_utinform, parse_works
 
 _LOGGER = logging.getLogger(__name__)
 _TZ = ZoneInfo(TIMEZONE)
@@ -63,10 +68,16 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.segments: list[dict[str, Any]] = []
         if SOURCE_UTINFORM in self.sources:
             self.segments = [parse_segment(s) for s in options.get(CONF_SEGMENTS) or []]
-        # What the sensors show: the sources, plus the watched road segments
-        self.views = self.sources + ([SOURCE_SEGMENTS] if self.segments else [])
+        self.works = bool(options.get(CONF_WORKS, False)) and bool(self.segments)
+        self.works_min_days = float(options.get(CONF_WORKS_MIN_DAYS, DEFAULT_WORKS_MIN_DAYS))
+        # What the sensors show: the sources, plus the watched road segments and the works on them
+        self.views = list(self.sources)
+        if self.segments:
+            self.views.append(SOURCE_SEGMENTS)
+        if self.works:
+            self.views.append(SOURCE_WORKS)
         self.client = EventsClient(async_get_clientsession(hass))
-        self._known: dict[str, set[str]] | None = None
+        self._known: dict[str, set[str]] = {}  # only the views that were read at least once
         super().__init__(
             hass,
             _LOGGER,
@@ -81,6 +92,7 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         views = [source]
         if source == SOURCE_UTINFORM and self.segments:
             views.append(SOURCE_SEGMENTS)
+        failed: dict[str, dict[str, Any]] = {}
         try:
             if source == SOURCE_UTINFORM:
                 raw = await self.client.async_get_utinform()
@@ -91,22 +103,40 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     for view in views
                 }
+                if self.works:
+                    views.append(SOURCE_WORKS)
+                    try:
+                        planned = await self.client.async_get_planned()
+                    except SourceError as err:  # the accidents are still good
+                        _LOGGER.warning("Planned road works unavailable: %s", err)
+                        failed = self._failed([SOURCE_WORKS], err)
+                    else:
+                        found[SOURCE_WORKS] = parse_works(
+                            raw["active"], planned, self.lat, self.lon, time.time(),
+                            self.segments, self.works_min_days,
+                        )
             else:
                 html = await self.client.async_get_katved_html()
                 found = {source: parse_katved(html, self.lat, self.lon, self.katved_radius)}
         except SourceError as err:
             _LOGGER.warning("%s unavailable: %s", source, err)
-            return {
-                view: {
-                    **((self.data or {}).get(view) or {"items": [], "all": [], "count": None}),
-                    "ok": False,
-                    "hiba": str(err)[:200],
-                }
-                for view in views
-            }
-        return {
+            if source == SOURCE_UTINFORM and self.works and SOURCE_WORKS not in views:
+                views.append(SOURCE_WORKS)
+            return self._failed(views, err)
+        return failed | {
             view: {"items": items[:MAX_ITEMS], "all": items, "count": len(items), "ok": True, "hiba": None}
             for view, items in found.items()
+        }
+
+    def _failed(self, views: list[str], err: Exception) -> dict[str, dict[str, Any]]:
+        """Keep the last known data of the views, marked as not fresh."""
+        return {
+            view: {
+                **((self.data or {}).get(view) or {"items": [], "all": [], "count": None}),
+                "ok": False,
+                "hiba": str(err)[:200],
+            }
+            for view in views
         }
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -120,28 +150,29 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return data
 
     def _announce(self, data: dict[str, Any]) -> None:
-        """Fire kozeli_esemenyek_uj_esemeny for incidents not seen before (not on startup)."""
-        current: dict[str, set[str]] = {}
+        """Fire an event for every incident or road work not seen before (not on startup)."""
         fired: set[str] = set()  # an event that is both nearby and on a segment is announced once
         for source in self.views:
-            current[source] = set()
+            if not data[source]["ok"]:
+                continue
+            first_read = source not in self._known
+            known = self._known.get(source, set())
+            self._known[source] = set()
             for item in data[source]["all"]:
                 ids = item.get("ids") or [item["id"]]
-                current[source].update(ids)
-                if self._known is None or not data[source]["ok"]:
-                    continue
-                if set(ids) & self._known.get(source, set()) or set(ids) & fired:
+                self._known[source].update(ids)
+                if first_read or set(ids) & known or set(ids) & fired:
                     continue
                 fired.update(ids)
-                self.hass.bus.async_fire(
-                    EVENT_NEW,
-                    {
-                        "entry_id": self.entry.entry_id,
-                        "forras": source,
-                        "baleset": bool(item.get("baleset")) or (source == SOURCE_KATVED and "baleset" in (item.get("tipus") or "").lower()),
-                        **{k: v for k, v in item.items() if k not in ("ids",)},
-                    },
+                payload = {
+                    "entry_id": self.entry.entry_id,
+                    "forras": source,
+                    **{k: v for k, v in item.items() if k not in ("ids",)},
+                }
+                if source == SOURCE_WORKS:
+                    self.hass.bus.async_fire(EVENT_NEW_WORK, payload)
+                    continue
+                payload["baleset"] = bool(item.get("baleset")) or (
+                    source == SOURCE_KATVED and "baleset" in (item.get("tipus") or "").lower()
                 )
-            if not data[source]["ok"] and self._known is not None:
-                current[source] |= self._known.get(source, set())
-        self._known = current
+                self.hass.bus.async_fire(EVENT_NEW, payload)

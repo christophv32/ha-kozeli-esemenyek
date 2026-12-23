@@ -18,9 +18,12 @@ from .const import (
     CONF_SEGMENTS,
     CONF_SOURCES,
     CONF_USE_HOME,
+    CONF_WORKS,
+    CONF_WORKS_MIN_DAYS,
     DEFAULT_KATVED_RADIUS,
     DEFAULT_ROAD_RADIUS,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_WORKS_MIN_DAYS,
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -52,6 +55,15 @@ def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_SEGMENTS, description={"suggested_value": d.get(CONF_SEGMENTS) or []}
             ): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
+            vol.Required(CONF_WORKS, default=d.get(CONF_WORKS, False)): selector.BooleanSelector(),
+            vol.Required(
+                CONF_WORKS_MIN_DAYS, default=d.get(CONF_WORKS_MIN_DAYS, DEFAULT_WORKS_MIN_DAYS)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=365, step=1, unit_of_measurement="nap" if hass.config.language == "hu" else "d",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
             vol.Required(CONF_OBSTRUCTIONS, default=d.get(CONF_OBSTRUCTIONS, True)): selector.BooleanSelector(),
             vol.Required(
                 CONF_SCAN_INTERVAL,
@@ -86,6 +98,8 @@ def _errors(user_input: dict[str, Any]) -> dict[str, str]:
     segments = _segments(user_input)
     if segments and SOURCE_UTINFORM not in user_input[CONF_SOURCES]:
         return {CONF_SEGMENTS: "segments_need_utinform"}
+    if user_input.get(CONF_WORKS) and not segments:
+        return {CONF_SEGMENTS: "works_need_segments"}
     try:
         for segment in segments:
             parse_segment(segment)
