@@ -51,16 +51,99 @@ Másold a `custom_components/kozeli_esemenyek` mappát a Home Assistant `config/
 | Források | Útinform és/vagy Katasztrófavédelem |
 | Közúti események sugara | Km-ben, alapérték 15 |
 | Katasztrófavédelmi események sugara | Km-ben, alapérték 7 |
+| Figyelt útszakaszok | Nem kötelező. Bármelyik út bármelyik szakasza, akárhol az országban ([részletek](#útszakaszok-figyelése)) |
 | Nem baleseti akadályok is | Ha kikapcsolod, az Útinformról csak a balesetek jönnek |
 | Frissítés gyakorisága | 5–60 perc, alapérték 5 |
 
 Több helyet is figyelhetsz: add hozzá az integrációt többször, más-más ponttal. A beállítások utólag is módosíthatók a **Configure** gombbal.
+
+## Útszakaszok figyelése
+
+A környékeden kívül **bármelyik magyar autópályát, autóutat és számozott utat** is figyelheted, akárhol az országban: a teljes utat vagy csak egy szakaszát. Hasznos, ha rendszeresen ingázol valahol, vagy utazás előtt állsz.
+
+### Hol kell beállítani?
+
+1. **Beállítások → Eszközök és szolgáltatások → Közeli események → Konfigurálás** (fogaskerék). Új telepítésnél ugyanez a mező már a hozzáadáskor megjelenik.
+2. A **Források** között legyen bejelölve az Útinform.
+3. Nyomd meg a **Figyelt útszakaszok hozzáadása** gombot, és írd be az első utat a megjelenő sorba. A gombbal újabb sorokat nyithatsz. **Egy sorba egy út kerül**, a sorok száma nincs korlátozva.
+4. Nyomd meg a **Mehet** gombot. Megjelenik az **Útszakasz események** szenzor.
+
+<img src="images/utszakasz-beallitas.png" alt="Figyelt útszakaszok megadása a beállításoknál" width="480">
+
+### Mit írj a mezőbe?
+
+A formátum: `Név: út kezdő_km-záró_km`. A név és a kilométer elhagyható.
+
+| Ezt írd be | Ezt figyeli |
+| --- | --- |
+| `M7` | A teljes M7-est |
+| `M7 0-110` | Az M7-est a 0. és a 110. km között |
+| `Siófok–Budapest: M7 0-110` | Ugyanazt, saját névvel |
+| `M1 15-60` | Az M1-est a 15. és a 60. km között |
+| `2 20-60` | A 2-es főutat a 20. és a 60. km között |
+| `8` | A teljes 8-as főutat |
+
+Az autópályák és autóutak elé kell az **M** betű: az `M7` az autópálya, a `7` a 7-es főút.
+
+A számok **kilométerszelvények**, nem távolságok. Az út menti kilométertáblákon találod őket, vagy az Útinform térképén, ha egy eseményre kattintasz. A sorrend mindegy, a `110-0` ugyanaz, mint a `0-110`.
+
+### Autópályák és autóutak
+
+Bármelyik megadható, például:
+
+| Út | Hol van |
+| --- | --- |
+| `M0` | Budapest körgyűrű |
+| `M1` | Budapest – Győr – Hegyeshalom |
+| `M15` | Levél – Rajka |
+| `M19` | Győr |
+| `M2` | Budapest – Vác |
+| `M25` | Füzesabony – Eger |
+| `M3` | Budapest – Nyíregyháza – Vásárosnamény |
+| `M30` | M3 – Miskolc – Tornyosnémeti |
+| `M31` | M0 – Gödöllő (M3) |
+| `M35` | Görbeháza – Debrecen – Berettyóújfalu |
+| `M4` | Budapest – Kisújszállás, Berettyóújfalu – Nagykereki |
+| `M43` | Szeged – Nagylak |
+| `M44` | Kecskemét – Békéscsaba |
+| `M5` | Budapest – Kecskemét – Szeged – Röszke |
+| `M6` | Budapest – Dunaújváros – Szekszárd – Bóly – országhatár |
+| `M60` | Bóly – Pécs |
+| `M7` | Budapest – Székesfehérvár – Siófok – Letenye |
+| `M70` | Letenye – Tornyiszentmiklós |
+| `M76` | M7 Hollád – Fenékpuszta |
+| `M85` | Győr – Csorna – Sopron |
+| `M86` | Szombathely – Csorna – Mosonmagyaróvár |
+
+A lista nem teljes. Ami nincs benne (pl. `M8`, `M9`, `M51`), az is működik, mert az integráció az Útinformtól kapott útszámot figyeli.
+
+Ha az összes nagy autópálya érdekel, vedd fel őket külön sorokban:
+
+```text
+M0
+M1
+M3
+M5
+M6
+M7
+```
+
+### Tudnivalók
+
+- A szakaszokra a beállított sugár nem vonatkozik, és mindkét menetirányt figyeli.
+- Az útépítések és karbantartások itt sem jelennek meg.
+- A csomópontok fel- és lehajtóinak, valamint a pihenőhelyeknek saját útszámuk van az Útinformnál, ezért ezek eseményei nem tartoznak az autópályához.
+- A találatok külön szenzorba kerülnek, így a „Baleset a közelben” továbbra is csak a környékedről szól.
+- A kártyán a `segment_entity` opcióval jelennek meg ([részletek](#kártya)):
+
+<img src="images/utszakasz-kartya.png" alt="Útszakasz események a kártyán" width="480">
 
 ## Entitások
 
 | Entitás | Állapot | Attribútumok |
 | --- | --- | --- |
 | `sensor.kozeli_esemenyek_kozuti_esemenyek` | Közeli közúti események száma | `items` (lista), `ids`, `balesetek`, `frissitve`, `ok`, `hiba` |
+| `sensor.kozeli_esemenyek_utszakasz_esemenyek` | Események száma a figyelt útszakaszokon (csak ha adtál meg szakaszt) | mint az előző, plusz `szakaszok` (darabszám szakaszonként) |
 | `sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek` | Közeli katasztrófavédelmi események száma | `items`, `ids`, `frissitve`, `ok`, `hiba` |
 | `binary_sensor.kozeli_esemenyek_baleset_a_kozelben` | `on`, ha van baleset a sugáron belül | `darab`, `legkozelebbi`, `tav_km` |
 
@@ -76,6 +159,7 @@ ut: M1 autópálya /Budapest - Győr/
 hely: 1. sz. út 10,5–10,6 km
 reszletek: [baleset-helyszínelés, 1 sáv lezárva (3 sávból), várható vége 22:30]
 leiras: baleset-helyszínelés · 1 sáv lezárva (3 sávból) · várható vége 22:30
+szakaszok: []   # a figyelt útszakaszok, amelyekre esik
 tav_km: 6.8
 kezdet: 01.15. 20:40
 terkep: https://www.google.com/maps/search/?api=1&query=…
@@ -90,12 +174,14 @@ A kártya automatikusan betöltődik, nem kell külön erőforrásként felvenni
 type: custom:kozeli-esemenyek-card
 entity: sensor.kozeli_esemenyek_kozuti_esemenyek
 katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
+segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek   # csak ha figyelsz útszakaszt
 ```
 
 | Opció | Alapérték | Leírás |
 | --- | --- | --- |
 | `entity` | – | Közúti események szenzor |
 | `katved_entity` | – | Katasztrófavédelmi szenzor (opcionális) |
+| `segment_entity` | – | Útszakasz szenzor (opcionális) |
 | `title` | `Közeli események` | Fejléc |
 | `max_items` | `5` | Ennyi eseményt mutat, a többit „+N további” sorral jelzi |
 | `show_links` | `true` | Térkép / Útinform / Katasztrófavédelem gombok |
@@ -121,7 +207,7 @@ A szöveg üveg stílusnál fehér, ezért világos, egyszínű háttér előtt 
 
 ## Értesítés új balesetről
 
-Minden új eseménynél az integráció kibocsát egy `kozeli_esemenyek_uj_esemeny` eseményt (induláskor a már meglévőkre nem). Az adatai között ott van a `forras` (`utinform` / `katved`), a `baleset` (true/false) és az esemény összes mezője.
+Minden új eseménynél az integráció kibocsát egy `kozeli_esemenyek_uj_esemeny` eseményt (induláskor a már meglévőkre nem). Az adatai között ott van a `forras` (`utinform` / `szakasz` / `katved`), a `baleset` (true/false) és az esemény összes mezője. Ha egy esemény a közeledben és figyelt szakaszon is van, csak egyszer jön, `utinform` forrással; a `szakaszok` mező ilyenkor is ki van töltve. Ha csak a szakaszokról kérsz értesítést, add az `event_data` alá: `forras: szakasz`.
 
 ```yaml
 alias: Baleset a közelben – értesítés
