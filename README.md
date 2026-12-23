@@ -147,10 +147,21 @@ Ha előre tudni szeretnéd, hol fogják feltúrni az utadat: a figyelt útszakas
 1. Adj meg legalább egy [figyelt útszakaszt](#útszakaszok-figyelése).
 2. Ugyanitt kapcsold be az **Útépítések és karbantartások is a figyelt útszakaszokon** kapcsolót.
 3. Állítsd be, legalább hány napos munkák érdekelnek. Alapból 2, így az egynapos kátyúzások kimaradnak. Ha csak a nagy felújításokra vagy kíváncsi, írj be például 14-et.
+4. Nyomd meg a **Mehet** gombot.
 
-Megjelenik az **Útmunkák** szenzor, a kártyára pedig a `works_entity` opcióval kerülnek ki:
+<img src="images/utmunkak-beallitas.png" alt="Útépítések és karbantartások bekapcsolása a beállításoknál" width="480">
 
-<img src="images/utmunkak-kartya.png" alt="Útmunkák a kártyán" width="480">
+Megjelenik az **Útmunkák** szenzor. A `works_entity` opcióval az útmunkák **ugyanarra a kártyára** kerülnek, a balesetek és akadályok alá:
+
+```yaml
+type: custom:kozeli-esemenyek-card
+entity: sensor.kozeli_esemenyek_kozuti_esemenyek
+katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
+segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek
+works_entity: sensor.kozeli_esemenyek_utmunkak
+```
+
+<img src="images/utmunkak-kartya.png" alt="Balesetek és útmunkák egy kártyán" width="480">
 
 - Elöl vannak a tervezett munkák, a leghamarabb kezdődővel, utána a folyamatban lévők, a legfrissebbel.
 - Azt mutatja, amit az Útinform közzétesz. Egy részüket hetekkel előre kiírják, sokat viszont csak a kezdés napján.
