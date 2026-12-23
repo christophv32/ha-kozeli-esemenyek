@@ -22,7 +22,7 @@ Mutatja a közeledben lévő **közúti baleseteket és forgalmi akadályokat** 
 
 ## Tudnivalók
 
-- **Útinform:** a balesetek mellett a hirtelen akadályokat is mutatja (akadályozó jármű, hatósági intézkedés, lezárás stb.). Az útépítéseket, karbantartásokat, rendezvényeket és a 3 napnál régebbi korlátozásokat nem, mert azok nem hírek. A beállításoknál kérheted, hogy csak a balesetek jelenjenek meg.
+- **Útinform:** a balesetek mellett a hirtelen akadályokat is mutatja (akadályozó jármű, hatósági intézkedés, lezárás stb.). Az útépítéseket, karbantartásokat, rendezvényeket és a 3 napnál régebbi korlátozásokat nem, mert azok nem hírek. Az útépítések és karbantartások a figyelt útszakaszokra [külön bekapcsolhatók](#útépítések-és-karbantartások). A beállításoknál kérheted, hogy csak a balesetek jelenjenek meg.
 - **Összevonás:** ugyanazon az úton, egymástól legfeljebb 0,5 km-re lévő bejegyzéseket egy eseményként mutatja. Így egy baleset és a helyszínelése egy kártyán jelenik meg (pl. „1. sz. út 10,5–10,6 km”), a részletek pedig közös listába kerülnek.
 - **Elfelejtett bejegyzések:** ha egy baleset 3 órája nem frissült, és nincs megadott vége, vagy egy esemény várható vége több mint fél órája elmúlt, nem mutatja.
 - **Katasztrófavédelem:** a leírásból kiszűri a kivonuló egységekről szóló mondatokat, és a helyszínre vonatkozó részt hagyja meg.
@@ -52,6 +52,8 @@ Másold a `custom_components/kozeli_esemenyek` mappát a Home Assistant `config/
 | Közúti események sugara | Km-ben, alapérték 15 |
 | Katasztrófavédelmi események sugara | Km-ben, alapérték 7 |
 | Figyelt útszakaszok | Nem kötelező. Bármelyik út bármelyik szakasza, akárhol az országban ([részletek](#útszakaszok-figyelése)) |
+| Útépítések és karbantartások is | Alapból kikapcsolva. A figyelt útszakaszok folyamatban lévő és tervezett munkái ([részletek](#útépítések-és-karbantartások)) |
+| Az útmunka legalább ennyi napig tartson | Alapérték 2, a rövidebb munkákat nem mutatja. 0 = mindet |
 | Nem baleseti akadályok is | Ha kikapcsolod, az Útinformról csak a balesetek jönnek |
 | Frissítés gyakorisága | 5–60 perc, alapérték 5 |
 
@@ -130,13 +132,31 @@ M7
 
 ### Tudnivalók
 
-- A szakaszokra a beállított sugár nem vonatkozik, és mindkét menetirányt figyeli.
-- Az útépítések és karbantartások itt sem jelennek meg.
+- A szakaszokra a beállított sugár nem vonatkozik, és mindkét menetirányt figyeli. Az eseményeknél látszik, melyik oldalon vannak.
+- Az útépítések és karbantartások alapból itt sem jelennek meg, de [bekapcsolhatók](#útépítések-és-karbantartások).
 - A csomópontok fel- és lehajtóinak, valamint a pihenőhelyeknek saját útszámuk van az Útinformnál, ezért ezek eseményei nem tartoznak az autópályához.
 - A találatok külön szenzorba kerülnek, így a „Baleset a közelben” továbbra is csak a környékedről szól.
 - A kártyán a `segment_entity` opcióval jelennek meg ([részletek](#kártya)):
 
 <img src="images/utszakasz-kartya.png" alt="Útszakasz események a kártyán" width="480">
+
+## Útépítések és karbantartások
+
+Ha előre tudni szeretnéd, hol fogják feltúrni az utadat: a figyelt útszakaszokon a **folyamatban lévő** és az **előre bejelentett** munkákat is mutatja, kezdéssel, véggel és időtartammal.
+
+1. Adj meg legalább egy [figyelt útszakaszt](#útszakaszok-figyelése).
+2. Ugyanitt kapcsold be az **Útépítések és karbantartások is a figyelt útszakaszokon** kapcsolót.
+3. Állítsd be, legalább hány napos munkák érdekelnek. Alapból 2, így az egynapos kátyúzások kimaradnak. Ha csak a nagy felújításokra vagy kíváncsi, írj be például 14-et.
+
+Megjelenik az **Útmunkák** szenzor, a kártyára pedig a `works_entity` opcióval kerülnek ki:
+
+<img src="images/utmunkak-kartya.png" alt="Útmunkák a kártyán" width="480">
+
+- Elöl vannak a tervezett munkák, a leghamarabb kezdődővel, utána a folyamatban lévők, a legfrissebbel.
+- Azt mutatja, amit az Útinform közzétesz. Egy részüket hetekkel előre kiírják, sokat viszont csak a kezdés napján.
+- Kiírja, **melyik oldalon** dolgoznak, a célvárossal együtt, pl. „Hegyeshalom felé (jobb oldal)”. A jobb oldal az, amerre a kilométerszámok nőnek. Ha az Útinform mindkét oldalt megadja, „mindkét irány” szerepel.
+- Ha ugyanazt a munkát ugyanarra az oldalra többször is felvették, egynek mutatja.
+- A balesetekről szóló értesítésbe nem szól bele, saját eseménye van ([példa](#értesítés-új-útmunkáról)).
 
 ## Entitások
 
@@ -144,6 +164,7 @@ M7
 | --- | --- | --- |
 | `sensor.kozeli_esemenyek_kozuti_esemenyek` | Közeli közúti események száma | `items` (lista), `ids`, `balesetek`, `frissitve`, `ok`, `hiba` |
 | `sensor.kozeli_esemenyek_utszakasz_esemenyek` | Események száma a figyelt útszakaszokon (csak ha adtál meg szakaszt) | mint az előző, plusz `szakaszok` (darabszám szakaszonként) |
+| `sensor.kozeli_esemenyek_utmunkak` | Útmunkák száma a figyelt útszakaszokon (csak ha bekapcsoltad) | `items`, `ids`, `tervezett`, `folyamatban`, `szakaszok`, `frissitve`, `ok`, `hiba` |
 | `sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek` | Közeli katasztrófavédelmi események száma | `items`, `ids`, `frissitve`, `ok`, `hiba` |
 | `binary_sensor.kozeli_esemenyek_baleset_a_kozelben` | `on`, ha van baleset a sugáron belül | `darab`, `legkozelebbi`, `tav_km` |
 
@@ -157,6 +178,7 @@ tipus: Baleset
 baleset: true
 ut: M1 autópálya /Budapest - Győr/
 hely: 1. sz. út 10,5–10,6 km
+irany: Hegyeshalom felé (jobb oldal)   # vagy „mindkét irány”
 reszletek: [baleset-helyszínelés, 1 sáv lezárva (3 sávból), várható vége 22:30]
 leiras: baleset-helyszínelés · 1 sáv lezárva (3 sávból) · várható vége 22:30
 szakaszok: []   # a figyelt útszakaszok, amelyekre esik
@@ -175,6 +197,7 @@ type: custom:kozeli-esemenyek-card
 entity: sensor.kozeli_esemenyek_kozuti_esemenyek
 katved_entity: sensor.kozeli_esemenyek_katasztrofavedelmi_esemenyek
 segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek   # csak ha figyelsz útszakaszt
+works_entity: sensor.kozeli_esemenyek_utmunkak   # csak ha bekapcsoltad az útmunkákat
 ```
 
 | Opció | Alapérték | Leírás |
@@ -182,8 +205,10 @@ segment_entity: sensor.kozeli_esemenyek_utszakasz_esemenyek   # csak ha figyelsz
 | `entity` | – | Közúti események szenzor |
 | `katved_entity` | – | Katasztrófavédelmi szenzor (opcionális) |
 | `segment_entity` | – | Útszakasz szenzor (opcionális) |
+| `works_entity` | – | Útmunkák szenzor (opcionális) |
 | `title` | `Közeli események` | Fejléc |
 | `max_items` | `5` | Ennyi eseményt mutat, a többit „+N további” sorral jelzi |
+| `max_works` | `5` | Ennyi útmunkát mutat |
 | `show_links` | `true` | Térkép / Útinform / Katasztrófavédelem gombok |
 | `hide_when_empty` | `false` | Ha nincs esemény, a kártya eltűnik |
 | `style` | `default` | `glass` = áttetsző, elmosott háttér |
@@ -224,6 +249,27 @@ actions:
         {{ trigger.event.data.ut or trigger.event.data.tipus }}
         {{ '– ' ~ trigger.event.data.leiras if trigger.event.data.leiras }}
         ({{ trigger.event.data.tav_km | string | replace('.', ',') }} km)
+      data:
+        url: "{{ trigger.event.data.link }}"
+mode: queued
+```
+
+## Értesítés új útmunkáról
+
+Ha egy figyelt szakaszra új munkát írnak ki, az integráció `kozeli_esemenyek_uj_utmunka` eseményt bocsát ki (induláskor a már meglévőkre nem).
+
+```yaml
+alias: Új útmunka – értesítés
+triggers:
+  - trigger: event
+    event_type: kozeli_esemenyek_uj_utmunka
+actions:
+  - action: notify.mobile_app_telefonod
+    data:
+      title: "🚧 {{ trigger.event.data.tipus }} – {{ trigger.event.data.hely }}"
+      message: >-
+        {{ trigger.event.data.irany ~ ', ' if trigger.event.data.irany }}{{ trigger.event.data.kezdet }} – {{ trigger.event.data.vege or '?' }}
+        {{ '(' ~ trigger.event.data.hossz ~ ')' if trigger.event.data.hossz }}
       data:
         url: "{{ trigger.event.data.link }}"
 mode: queued
