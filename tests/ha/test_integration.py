@@ -11,7 +11,8 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.kozeli_esemenyek.const import CARD_URL, DOMAIN, EVENT_NEW
+from custom_components.kozeli_esemenyek.const import CARD_URL, DOMAIN, EVENT_NEW, EVENT_NEW_WORK
+from custom_components.kozeli_esemenyek.api import SourceError
 
 from ..fixtures import HOME, KATVED_HTML, NOW, UTINFORM, feature
 
@@ -184,3 +185,59 @@ async def test_segment_errors(hass: HomeAssistant, mock_api, sources, segments, 
 async def test_no_segment_sensor_without_segments(hass: HomeAssistant, mock_api):
     await _setup(hass)
     assert hass.states.get(SEGMENT_SENSOR) is None
+
+
+WORKS_SENSOR = "sensor.kozeli_esemenyek_road_works"
+
+
+def _work(fid, start, end):
+    return feature(
+        fid, "CONSTRUCTIONWORKS", 47.7, 19.6, road="M3", km=50, m=0, disId=fid,
+        overallStartTimeEpoch=NOW + start * 86400, overallEndTimeEpoch=NOW + end * 86400,
+    )
+
+
+async def test_works(hass: HomeAssistant, mock_api):
+    works, incidents = [], []
+    hass.bus.async_listen(EVENT_NEW_WORK, lambda e: works.append(e.data))
+    hass.bus.async_listen(EVENT_NEW, lambda e: incidents.append(e.data))
+    planned = {"result": SourceError("down")}
+
+    async def _planned(self):
+        if isinstance(planned["result"], Exception):
+            raise planned["result"]
+        return planned["result"]
+
+    with patch("custom_components.kozeli_esemenyek.api.EventsClient.async_get_planned", _planned):
+        await _setup(hass, segments=["M3"], works=True)
+        coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+        # the planned list is down: the accidents are still there
+        assert hass.states.get(WORKS_SENSOR).state == "unknown"
+        assert hass.states.get("sensor.kozeli_esemenyek_road_events").state == "2"
+
+        # the first successful read is not news
+        planned["result"] = [_work("w1", 5, 40)]
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get(WORKS_SENSOR).state == "1"
+        assert works == []
+
+        planned["result"] = [_work("w1", 5, 40), _work("w2", 60, 90)]
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert [w["id"] for w in works] == ["w2"]
+    assert incidents == []
+    state = hass.states.get(WORKS_SENSOR)
+    assert (state.state, state.attributes["tervezett"], state.attributes["folyamatban"]) == ("2", 2, 0)
+    assert state.attributes["szakaszok"] == {"M3": 2}
+
+
+async def test_works_off_by_default(hass: HomeAssistant, mock_api):
+    await _setup(hass, segments=["M3"])
+    assert hass.states.get(WORKS_SENSOR) is None
+
+
+async def test_works_need_segments(hass: HomeAssistant, mock_api):
+    result = await _setup(hass, works=True)
+    assert result["errors"] == {"segments": "works_need_segments"}
