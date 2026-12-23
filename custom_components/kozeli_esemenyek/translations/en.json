@@ -10,6 +10,7 @@
           "sources": "Sources",
           "road_radius": "Road events radius",
           "katved_radius": "Disaster-management radius",
+          "segments": "Watched road segments",
           "obstructions": "Also non-accident obstructions",
           "scan_interval": "Update interval (minutes)"
         },
@@ -18,6 +19,7 @@
           "location": "Only used when the switch above is off.",
           "road_radius": "Útinform accidents and obstructions within this distance",
           "katved_radius": "Fires, technical rescues etc. within this distance",
+          "segments": "Optional. One per row, at any distance: M7 0-110 (kilometre markers), M7 (the whole road), or with a name: Siófok–Budapest: M7 0-110",
           "obstructions": "Road works and restrictions older than 3 days are never shown.",
           "scan_interval": "Please do not poll the sources too often"
         }
@@ -25,7 +27,9 @@
     },
     "error": {
       "no_sources": "Select at least one source.",
-      "no_location": "Pick a location on the map."
+      "no_location": "Pick a location on the map.",
+      "invalid_segment": "Road segment not understood. Use M7 0-110, 2 20-60 or Name: M7 0-110",
+      "segments_need_utinform": "Road segments need the Útinform source."
     }
   },
   "options": {
@@ -38,6 +42,7 @@
           "sources": "Sources",
           "road_radius": "Road events radius",
           "katved_radius": "Disaster-management radius",
+          "segments": "Watched road segments",
           "obstructions": "Also non-accident obstructions",
           "scan_interval": "Update interval (minutes)"
         },
@@ -46,6 +51,7 @@
           "location": "Only used when the switch above is off.",
           "road_radius": "Útinform accidents and obstructions within this distance",
           "katved_radius": "Fires, technical rescues etc. within this distance",
+          "segments": "Optional. One per row, at any distance: M7 0-110 (kilometre markers), M7 (the whole road), or with a name: Siófok–Budapest: M7 0-110",
           "obstructions": "Road works and restrictions older than 3 days are never shown.",
           "scan_interval": "Please do not poll the sources too often"
         }
@@ -53,13 +59,18 @@
     },
     "error": {
       "no_sources": "Select at least one source.",
-      "no_location": "Pick a location on the map."
+      "no_location": "Pick a location on the map.",
+      "invalid_segment": "Road segment not understood. Use M7 0-110, 2 20-60 or Name: M7 0-110",
+      "segments_need_utinform": "Road segments need the Útinform source."
     }
   },
   "entity": {
     "sensor": {
       "road_events": {
         "name": "Road events"
+      },
+      "segment_events": {
+        "name": "Road segment events"
       },
       "katved_events": {
         "name": "Disaster-management events"
