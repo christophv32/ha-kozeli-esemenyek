@@ -15,6 +15,7 @@ from .const import (
     CONF_OBSTRUCTIONS,
     CONF_ROAD_RADIUS,
     CONF_SCAN_INTERVAL,
+    CONF_SEGMENTS,
     CONF_SOURCES,
     CONF_USE_HOME,
     DEFAULT_KATVED_RADIUS,
@@ -23,8 +24,10 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    SOURCE_UTINFORM,
     SOURCES,
 )
+from .parser import parse_segment
 
 
 def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
@@ -45,6 +48,10 @@ def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
             ),
             vol.Required(CONF_ROAD_RADIUS, default=d.get(CONF_ROAD_RADIUS, DEFAULT_ROAD_RADIUS)): km(1, 100),
             vol.Required(CONF_KATVED_RADIUS, default=d.get(CONF_KATVED_RADIUS, DEFAULT_KATVED_RADIUS)): km(1, 50),
+            # suggested value, not default: a default would bring back a list the user has emptied
+            vol.Optional(
+                CONF_SEGMENTS, description={"suggested_value": d.get(CONF_SEGMENTS) or []}
+            ): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
             vol.Required(CONF_OBSTRUCTIONS, default=d.get(CONF_OBSTRUCTIONS, True)): selector.BooleanSelector(),
             vol.Required(
                 CONF_SCAN_INTERVAL,
@@ -58,10 +65,16 @@ def _schema(hass: HomeAssistant, d: dict[str, Any]) -> vol.Schema:
     )
 
 
+def _segments(user_input: dict[str, Any]) -> list[str]:
+    """Non-empty rows, without repeats."""
+    return list(dict.fromkeys(s.strip() for s in user_input.get(CONF_SEGMENTS) or [] if s.strip()))
+
+
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     data = dict(user_input)
     if data.get(CONF_USE_HOME, True):
         data.pop(CONF_LOCATION, None)  # nothing to store, the home zone is used
+    data[CONF_SEGMENTS] = _segments(user_input)
     return data
 
 
@@ -70,6 +83,14 @@ def _errors(user_input: dict[str, Any]) -> dict[str, str]:
         return {CONF_SOURCES: "no_sources"}
     if not user_input.get(CONF_USE_HOME, True) and not user_input.get(CONF_LOCATION):
         return {CONF_LOCATION: "no_location"}
+    segments = _segments(user_input)
+    if segments and SOURCE_UTINFORM not in user_input[CONF_SOURCES]:
+        return {CONF_SEGMENTS: "segments_need_utinform"}
+    try:
+        for segment in segments:
+            parse_segment(segment)
+    except ValueError:
+        return {CONF_SEGMENTS: "invalid_segment"}
     return {}
 
 

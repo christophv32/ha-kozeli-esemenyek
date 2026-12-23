@@ -20,6 +20,7 @@ from .const import (
     CONF_OBSTRUCTIONS,
     CONF_ROAD_RADIUS,
     CONF_SCAN_INTERVAL,
+    CONF_SEGMENTS,
     CONF_SOURCES,
     DEFAULT_KATVED_RADIUS,
     DEFAULT_ROAD_RADIUS,
@@ -29,11 +30,12 @@ from .const import (
     MAX_ITEMS,
     MIN_SCAN_INTERVAL,
     SOURCE_KATVED,
+    SOURCE_SEGMENTS,
     SOURCE_UTINFORM,
     SOURCES,
     TIMEZONE,
 )
-from .parser import parse_katved, parse_utinform
+from .parser import parse_katved, parse_segment, parse_utinform
 
 _LOGGER = logging.getLogger(__name__)
 _TZ = ZoneInfo(TIMEZONE)
@@ -58,6 +60,11 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.katved_radius = float(options.get(CONF_KATVED_RADIUS, DEFAULT_KATVED_RADIUS))
         self.sources: list[str] = [s for s in SOURCES if s in (options.get(CONF_SOURCES) or SOURCES)]
         self.obstructions = bool(options.get(CONF_OBSTRUCTIONS, True))
+        self.segments: list[dict[str, Any]] = []
+        if SOURCE_UTINFORM in self.sources:
+            self.segments = [parse_segment(s) for s in options.get(CONF_SEGMENTS) or []]
+        # What the sensors show: the sources, plus the watched road segments
+        self.views = self.sources + ([SOURCE_SEGMENTS] if self.segments else [])
         self.client = EventsClient(async_get_clientsession(hass))
         self._known: dict[str, set[str]] | None = None
         super().__init__(
@@ -69,24 +76,43 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
         )
 
-    async def _fetch(self, source: str) -> dict[str, Any]:
+    async def _fetch(self, source: str) -> dict[str, dict[str, Any]]:
+        """Read one source; returns the data of every view that is built from it."""
+        views = [source]
+        if source == SOURCE_UTINFORM and self.segments:
+            views.append(SOURCE_SEGMENTS)
         try:
             if source == SOURCE_UTINFORM:
                 raw = await self.client.async_get_utinform()
-                items = parse_utinform(raw, self.lat, self.lon, self.road_radius, time.time(), self.obstructions)
+                found = {
+                    view: parse_utinform(
+                        raw, self.lat, self.lon, self.road_radius, time.time(), self.obstructions,
+                        self.segments, only_segments=view == SOURCE_SEGMENTS,
+                    )
+                    for view in views
+                }
             else:
                 html = await self.client.async_get_katved_html()
-                items = parse_katved(html, self.lat, self.lon, self.katved_radius)
+                found = {source: parse_katved(html, self.lat, self.lon, self.katved_radius)}
         except SourceError as err:
             _LOGGER.warning("%s unavailable: %s", source, err)
-            previous = (self.data or {}).get(source)
-            return {**(previous or {"items": [], "count": None}), "ok": False, "hiba": str(err)[:200]}
-        return {"items": items[:MAX_ITEMS], "count": len(items), "ok": True, "hiba": None}
+            return {
+                view: {
+                    **((self.data or {}).get(view) or {"items": [], "all": [], "count": None}),
+                    "ok": False,
+                    "hiba": str(err)[:200],
+                }
+                for view in views
+            }
+        return {
+            view: {"items": items[:MAX_ITEMS], "all": items, "count": len(items), "ok": True, "hiba": None}
+            for view, items in found.items()
+        }
 
     async def _async_update_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {}
         for source in self.sources:
-            data[source] = await self._fetch(source)
+            data.update(await self._fetch(source))
         if self.sources and all(not data[s]["ok"] and data[s]["count"] is None for s in self.sources):
             raise UpdateFailed("; ".join(data[s]["hiba"] for s in self.sources))
         data["updated"] = datetime.now(_TZ).strftime("%H:%M")
@@ -96,15 +122,17 @@ class EventsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _announce(self, data: dict[str, Any]) -> None:
         """Fire kozeli_esemenyek_uj_esemeny for incidents not seen before (not on startup)."""
         current: dict[str, set[str]] = {}
-        for source in self.sources:
+        fired: set[str] = set()  # an event that is both nearby and on a segment is announced once
+        for source in self.views:
             current[source] = set()
-            for item in data[source]["items"]:
+            for item in data[source]["all"]:
                 ids = item.get("ids") or [item["id"]]
                 current[source].update(ids)
                 if self._known is None or not data[source]["ok"]:
                     continue
-                if set(ids) & self._known.get(source, set()):
+                if set(ids) & self._known.get(source, set()) or set(ids) & fired:
                     continue
+                fired.update(ids)
                 self.hass.bus.async_fire(
                     EVENT_NEW,
                     {

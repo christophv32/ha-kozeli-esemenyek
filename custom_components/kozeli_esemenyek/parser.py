@@ -48,6 +48,59 @@ def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+_SEGMENT_RE = re.compile(
+    r"(?P<m>M\s*)?(?P<num>\d+)"
+    r"(?:-?[eoöa]s)?\.?(?:\s*(?:sz\.|számú))?(?:\s*(?:út|főút|autópálya|autóút))?"
+    r"(?:\s+(?P<lo>\d+(?:[.,]\d+)?)\s*(?:km)?\s*[-–]\s*(?P<hi>\d+(?:[.,]\d+)?)\s*(?:km)?)?",
+    re.I,
+)
+
+
+def parse_segment(text: str) -> dict[str, Any]:
+    """``"[name:] road [from-to]"``, e.g. ``M7``, ``M7 0-110``, ``Balaton: M7 0-110``.
+
+    Raises ValueError if the text cannot be understood.
+    """
+    name, _, spec = (text or "").rpartition(":")
+    match = _SEGMENT_RE.fullmatch(spec.strip())
+    if not match:
+        raise ValueError(text)
+    road = ("M" if match["m"] else "") + match["num"]
+    lo = hi = None
+    label = road if match["m"] else f"{road}. sz. út"
+    if match["lo"]:
+        lo, hi = sorted(float(match[k].replace(",", ".")) for k in ("lo", "hi"))
+        label += f" {lo:g}–{hi:g} km".replace(".", ",")
+    return {"label": name.strip() or label, "road": road, "lo": lo, "hi": hi}
+
+
+def _km(props: dict, which: str) -> float | None:
+    if props.get(f"{which}PointKm") is None:
+        return None
+    return float(props[f"{which}PointKm"]) + float(props.get(f"{which}PointM") or 0) / 1000
+
+
+def _matching_segments(props: dict, segments: list[dict[str, Any]]) -> list[str]:
+    """Labels of the segments that the event touches."""
+    road = str(props.get("roadNumber") or "").replace(" ", "").upper()
+    start, end = _km(props, "start"), _km(props, "end")
+    if start is None:
+        start = end
+    if end is None:
+        end = start
+    out: list[str] = []
+    for seg in segments:
+        if seg["road"] != road:
+            continue
+        if seg["lo"] is not None and (
+            start is None or max(start, end) < seg["lo"] or min(start, end) > seg["hi"]
+        ):
+            continue
+        if seg["label"] not in out:
+            out.append(seg["label"])
+    return out
+
+
 def _local(epoch: float) -> datetime:
     return datetime.fromtimestamp(epoch, _TZ)
 
@@ -98,10 +151,14 @@ def parse_utinform(
     radius_km: float,
     now: float,
     obstructions: bool = True,
+    segments: list[dict[str, Any]] | None = None,
+    only_segments: bool = False,
 ) -> list[dict[str, Any]]:
     """Turn Útinform GeoJSON features into nearby event items.
 
     ``features_by_kind`` maps ``"accident"`` and ``"active"`` to feature lists.
+    With ``only_segments`` the events on the given road segments are returned, at
+    any distance; otherwise the ones within the radius.
     """
     items: list[dict[str, Any]] = []
     seen: set = set()
@@ -133,14 +190,14 @@ def parse_utinform(
             if not point:
                 continue
             dist = distance_km(lat, lon, point[0], point[1])
-            if dist > radius_km or props.get("id") in seen:
+            on_segments = _matching_segments(props, segments or [])
+            wanted = bool(on_segments) if only_segments else dist <= radius_km
+            if not wanted or props.get("id") in seen:
                 continue
             seen.add(props.get("id"))
             road = props.get("roadNumber") or ""
-            km = None
-            if props.get("startPointKm") is not None:
-                km = float(props["startPointKm"]) + float(props.get("startPointM") or 0) / 1000
-            hely = (f"{road}. sz. út" if road else "") + (
+            km = _km(props, "start")
+            hely = (f"{road}. sz. út" if road.isdigit() else road) + (
                 " " + f"{km:.1f}".replace(".", ",") + " km" if km is not None else ""
             )
             items.append(
@@ -151,6 +208,7 @@ def parse_utinform(
                     "ut": props.get("roadName") or "",
                     "hely": hely.strip(),
                     "reszletek": _details(props, now),
+                    "szakaszok": on_segments,
                     "tav_km": round(dist, 1),
                     "lat": round(point[0], 5),
                     "lon": round(point[1], 5),
@@ -188,6 +246,7 @@ def group_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         group.sort(key=lambda x: not x["baleset"])
         main = dict(group[0])
         main["reszletek"] = list(main["reszletek"])
+        main["szakaszok"] = list(dict.fromkeys(s for g in group for s in g["szakaszok"]))
         main["ids"] = [g["id"] for g in group]
         if len(group) > 1:
             kms = [k for k in (_km_from_hely(g["hely"]) for g in group) if k is not None]

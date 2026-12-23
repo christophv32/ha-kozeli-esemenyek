@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "kozeli_esemenyek"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 TIMEZONE = "Europe/Budapest"
 USER_AGENT = f"Mozilla/5.0 (compatible; HomeAssistant-kozeli_esemenyek/{VERSION})"
 
@@ -14,11 +14,13 @@ CONF_LOCATION = "location"
 CONF_ROAD_RADIUS = "road_radius"
 CONF_KATVED_RADIUS = "katved_radius"
 CONF_SOURCES = "sources"
+CONF_SEGMENTS = "segments"
 CONF_OBSTRUCTIONS = "obstructions"
 CONF_SCAN_INTERVAL = "scan_interval"
 
 SOURCE_UTINFORM = "utinform"
 SOURCE_KATVED = "katved"
+SOURCE_SEGMENTS = "szakasz"  # Útinform events on the watched road segments
 SOURCES = [SOURCE_UTINFORM, SOURCE_KATVED]
 
 DEFAULT_ROAD_RADIUS = 15  # km
