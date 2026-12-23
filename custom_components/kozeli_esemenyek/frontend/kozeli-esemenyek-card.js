@@ -127,11 +127,19 @@
     }
   }
 
-  if (!customElements.get("kozeli-esemenyek-card")) {
-    customElements.define("kozeli-esemenyek-card", KozeliEsemenyekCard);
-    window.customCards = window.customCards || [];
+  /* A Home Assistant indulás közben lecseréli a window.customElements-et. Ha ez a fájl
+     előbb fut le, a regisztráció elveszne, ezért a felület betöltése után újra ellenőrizzük. */
+  const TAG = "kozeli-esemenyek-card";
+  const register = () => {
+    if (!customElements.get(TAG)) customElements.define(TAG, class extends KozeliEsemenyekCard {});
+  };
+  register();
+  customElements.whenDefined("home-assistant").then(register);
+
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some((c) => c.type === TAG)) {
     window.customCards.push({
-      type: "kozeli-esemenyek-card",
+      type: TAG,
       name: "Közeli események",
       description: "Balesetek, forgalmi akadályok és katasztrófavédelmi események a közelben",
     });
