@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "kozeli_esemenyek"
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 TIMEZONE = "Europe/Budapest"
 USER_AGENT = f"Mozilla/5.0 (compatible; HomeAssistant-kozeli_esemenyek/{VERSION})"
 

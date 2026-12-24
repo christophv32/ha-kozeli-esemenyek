@@ -21,6 +21,7 @@ TIPUS = {
     "AUTHORITYOPERATION": "Hatósági intézkedés",
     "ROADORCARRIAGEWAYORLANEMANAGEMENT": "Forgalomkorlátozás",
     "PUBLICEVENT": "Rendezvény",
+    "ABNORMALTRAFFIC": "Rendkívüli forgalom",
     "CONSTRUCTIONWORKS": "Útépítés",
     "MAINTENANCEWORKS": "Útkarbantartás",
 }
