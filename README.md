@@ -1,5 +1,7 @@
 # Közeli események – Home Assistant integráció
 
+[In English](#in-english)
+
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
 [![Validate](https://github.com/christophv32/ha-kozeli-esemenyek/actions/workflows/validate.yml/badge.svg)](https://github.com/christophv32/ha-kozeli-esemenyek/actions/workflows/validate.yml)
 
@@ -237,10 +239,15 @@ works: only       # ezen csak az útmunkák látszanak
 | `max_items` | `5` | Ennyi eseményt mutat, a többit „+N további” sorral jelzi |
 | `max_works` | `5` | Ennyi útmunkát mutat |
 | `show_links` | `true` | Térkép / Útinform / Katasztrófavédelem gombok |
+| `show_original` | `true` | Csak nem magyar felületen: a források magyar szövege is látszik, „Original report” felirattal |
 | `hide_when_empty` | `false` | Ha nincs esemény, a kártya eltűnik |
 | `style` | `default` | `glass` = áttetsző, elmosott háttér |
 | `glass_opacity` | `0.1` | Üveg stílusnál a kártya fehér rétegének átlátszósága (0–1) |
 | `glass_blur` | `18` | Üveg stílusnál a háttér elmosása pixelben |
+
+### Nyelv
+
+A kártya a Home Assistant-profilod nyelvét követi: magyar felületen magyar, minden más nyelven angol. A szenzorok attribútumai és az események adatai mindig magyarok, így az automatizmusaid nem változnak.
 
 ### Üveg stílus
 
@@ -301,6 +308,18 @@ actions:
         url: "{{ trigger.event.data.link }}"
 mode: queued
 ```
+
+## In English
+
+This integration shows **road accidents and obstructions** in Hungary near you, from [Útinform](https://www.utinform.hu/), and **disaster-management events** (fires, technical rescues) from the [disaster management's event map](https://www.katasztrofavedelem.hu/modules/vesz/esemenyterkep). It can also watch any motorway or numbered road in the country, including its road works. It is not an official integration.
+
+1. HACS → ⋮ → **Custom repositories** → `https://github.com/christophv32/ha-kozeli-esemenyek`, type **Integration**. Download it, and restart Home Assistant.
+2. **Settings → Devices & services → Add integration → Közeli események**
+3. Add the **Nearby events (Hungary)** card to a dashboard.
+
+The settings and the card follow the language of your Home Assistant profile: Hungarian, or English for every other language. The sources publish their reports only in Hungarian: the card shows these as "Original report", and `show_original: false` hides them. The attributes of the sensors and the data of the events are always in Hungarian.
+
+The English translation of the card was made by [@bricktopm](https://github.com/bricktopm). Thank you!
 
 ## Fejlesztés
 
