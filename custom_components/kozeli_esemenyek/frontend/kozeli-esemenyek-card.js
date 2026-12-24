@@ -2,11 +2,156 @@
 (() => {
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const km = (v) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ",") + " km-re");
+  const km = (v, ui) => (v == null ? "" : ui.km(String(Math.round(v * 10) / 10)));
+
+  /* A kártya szövegei. Az angol fordítás: @bricktopm (#1). */
+  const UI = {
+    hu: {
+      name: "Közeli események", description: "Balesetek, forgalmi akadályok és katasztrófavédelmi események a közelben",
+      title: "Közeli események", title_works: "Útmunkák", works: "Útmunkák",
+      km: (v) => `${v.replace(".", ",")} km-re`, started: "Kezdete: ",
+      empty: "Nincs esemény.", empty_near: "Nincs esemény a közelben.", empty_works: "Nincs útmunka a figyelt útszakaszokon.",
+      works_off: "Az útmunkák nincsenek bekapcsolva az integráció beállításainál.",
+      running: "folyamatban", today: "ma kezdődik", tomorrow: "holnap kezdődik", in_days: (n) => `${n} nap múlva`,
+      more: (n) => `+${n} további esemény`, more_works: (n) => `+${n} további útmunka`,
+      map: "📍 Térkép", katved: "🚒 Katasztrófavédelem", utinform: "🚧 Útinform", error: "Forrás nem elérhető: ",
+    },
+    en: {
+      name: "Nearby events (Hungary)", description: "Nearby accidents, road obstructions and disaster-management events",
+      title: "Nearby events", title_works: "Road works", works: "Road works",
+      km: (v) => `${v} km away`, started: "Started: ",
+      empty: "No events.", empty_near: "No events nearby.", empty_works: "No road works on the watched road segments.",
+      works_off: "Road works are not enabled in the integration settings.",
+      running: "in progress", today: "starts today", tomorrow: "starts tomorrow", in_days: (n) => `in ${n} days`,
+      more: (n) => `+${n} more`, more_works: (n) => `+${n} more road works`,
+      map: "📍 Map", katved: "🚒 Disaster management", utinform: "🚧 Útinform", error: "Source unavailable: ",
+    },
+  };
+  // magyar felületen magyar, minden más nyelven angol; ha nem tudjuk, marad a magyar
+  const langOf = (hass) => (/^hu\b/i.test(hass?.locale?.language || hass?.language || "hu") ? "hu" : "en");
+  // ahol a Home Assistant nem adja át a hass-t (szerkesztő, kártyaválasztó)
+  const pageLang = () => {
+    const hass = document.querySelector("home-assistant")?.hass;
+    return langOf(hass || { language: document.documentElement.lang });
+  };
+
+  /* Az integráció magyar szövegeket ad, mert automatizmusok épülhetnek rájuk. Az állandó kifejezéseket
+     más nyelven itt fordítjuk; a források saját szövege magyarul marad, "Original report" felirattal.
+     Ha a parser.py új kifejezést kap, ide is fel kell venni (a tests/test_translation.py figyeli). */
+  const PHRASES = new Map(Object.entries({
+    "baleset": "Accident",
+    "akadályozó jármű": "Vehicle obstruction",
+    "akadály az úton": "Obstruction on the road",
+    "környezeti akadály": "Environmental obstruction",
+    "útállapot": "Road condition",
+    "időjárási útviszony": "Weather-related road condition",
+    "hatósági intézkedés": "Authority operation",
+    "forgalomkorlátozás": "Traffic restriction",
+    "rendezvény": "Public event",
+    "útépítés": "Road construction",
+    "útkarbantartás": "Road maintenance",
+    "rendkívüli forgalom": "Unusual traffic",
+    "baleset-helyszínelés": "Accident investigation",
+    "rendőrségi intézkedés": "Police operation",
+    "rendőrségi ellenőrzés": "Police checkpoint",
+    "járműellenőrzés": "Vehicle inspection",
+    "tűzszerészek a helyszínen": "Bomb squad on site",
+    "mentés folyik": "Rescue in progress",
+    "úttest lezárva": "Carriageway closed",
+    // disaster-management categories
+    "közlekedési baleset": "Traffic accident",
+    "közúti baleset": "Road accident",
+    "vasúti baleset": "Railway accident",
+    "tűzeset": "Fire",
+    "tűz": "Fire",
+    "lakástűz": "Home fire",
+    "szabadtéri tűz": "Outdoor fire",
+    "műszaki mentés": "Technical rescue",
+    "viharkár": "Storm damage",
+    "árvíz": "Flood",
+    "gázszivárgás": "Gas leak",
+    "szén-monoxid": "Carbon monoxide",
+    "veszélyes anyag": "Hazardous material",
+    "egyéb": "Other",
+    // kinds of road works
+    "híd": "bridge",
+    "kábelfektetés": "cable laying",
+    "közműépítés": "utility works",
+    "gázvezeték": "gas main",
+    "vízvezeték": "water main",
+    "csomópont": "interchange",
+    "kátyúzás": "pothole repair",
+    "hézagkiöntés": "joint sealing",
+    "burkolatjavítás": "surface repair",
+    "szalagkorlát": "crash barrier",
+    "út menti berendezések": "roadside equipment",
+    "rézsű": "embankment",
+    "árok és padka": "ditch and verge",
+    "fakivágás": "tree cutting",
+    "növényzet gondozása": "vegetation maintenance",
+  }));
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const date = (v) => String(v || "").replace(/^(\d{2})\.(\d{2})\./, (m, mo, d) => (MON[+mo - 1] ? `${+d} ${MON[+mo - 1]}` : m));
+  // English text, or null when it is not one of the known phrases
+  const known = (v) => {
+    const t = String(v || "").trim();
+    if (PHRASES.has(t.toLowerCase())) return PHRASES.get(t.toLowerCase());
+    let m;
+    if ((m = /^(\d+) sáv lezárva \((\d+) sávból\)$/.exec(t))) return `${m[1]} of ${m[2]} lanes closed`;
+    if ((m = /^(\d+) km\/h sebességkorlátozás$/.exec(t))) return `Speed limit ${m[1]} km/h`;
+    if ((m = /^várható vége (.+)$/.exec(t))) return `Expected end: ${date(m[1])}`;
+    return null;
+  };
+  const tr = (v) => known(v) ?? String(v || "");
+  const roadName = (v) =>
+    String(v || "")
+      .replace(/\s*\/([^/]+)\/\s*$/, " ($1)")
+      .replace(/autóút körgyűrű/g, "ring expressway").replace(/ között(?=\)|$)/, "")
+      .replace(/(\d+)\.? sz\. főút/g, "main road $1")
+      .replace(/autópálya/g, "motorway").replace(/autóút/g, "expressway")
+      .replace(/(elsőrendű |másodrendű )?főút/g, "main road")
+      .replace(/összekötő út/g, "connecting road").replace(/bekötő ?út/g, "access road");
+  const place = (v) =>
+    String(v || "")
+      .replace(/^(\S+)\. sz\. út/, "Road $1")
+      .replace(/(\d+(?:,\d+)?(?:–\d+(?:,\d+)?)?) km$/, (m, k) => `km ${k.replace(/,/g, ".")}`);
+
+  // "2026.12.23." -> "23 Dec 2026"
+  const fullDate = (v) =>
+    String(v || "").replace(/^(\d{4})\.(\d{2})\.(\d{2})\.$/, (m, y, mo, d) => (MON[+mo - 1] ? `${+d} ${MON[+mo - 1]} ${y}` : m));
+  const UNIT = { nap: "day", hét: "week", hónap: "month", év: "year" };
+  const duration = (v) => {
+    if (v === "1 napnál rövidebb") return "less than a day";
+    const m = /^(\d+(?:,\d+)?) (nap|hét|hónap|év)$/.exec(v || "");
+    return m ? `${m[1].replace(",", ".")} ${UNIT[m[2]]}${m[1] === "1" ? "" : "s"}` : String(v || "");
+  };
+  const direction = (v) =>
+    String(v || "")
+      .replace("mindkét irány", "both directions")
+      .replace("növekvő km irány", "increasing km").replace("csökkenő km irány", "decreasing km")
+      .replace(/^(.+) felé(?= \(|$)/, "towards $1")
+      .replace(/(\d+)-[a-zöáéő]+ főút/, "main road $1")
+      .replace("(jobb oldal)", "(right side)").replace("(bal oldal)", "(left side)");
+
+  // a magyar szövegek úgy, ahogy az integráció adja, vagy angolul
+  const same = (v) => String(v ?? "");
+  const FORMAT = {
+    hu: { tr: same, roadName: same, place: same, date: same, fullDate: same, duration: same, direction: same },
+    en: { tr, roadName, place, date, fullDate, duration, direction },
+  };
 
   // melyik oldal: → jobb (növekvő km), ← bal, ↔ mindkettő
-  const side = (i) =>
-    i.irany ? `<br>${/jobb/.test(i.irany) ? "➡️" : /bal/.test(i.irany) ? "⬅️" : "↔️"} <b>${esc(i.irany)}</b>` : "";
+  const side = (i, f) =>
+    i.irany ? `<br>${/jobb/.test(i.irany) ? "➡️" : /bal/.test(i.irany) ? "⬅️" : "↔️"} <b>${esc(f.direction(i.irany))}</b>` : "";
+  const segments = (i, f) => ((i.szakaszok || []).length ? "<br>🛣️ " + esc(i.szakaszok.map(f.place).join(", ")) : "");
+  const list = (lines) => (lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "");
+  // angolul külön: ami lefordítható, és ami csak magyarul van meg
+  const details = (lines, lang, c) => {
+    if (lang === "hu") return list(lines);
+    const original = lines.filter((l) => known(l) === null);
+    return list(lines.map(known).filter((l) => l !== null)) + (c.show_original !== false && original.length
+      ? `<div class="or" lang="hu"><span lang="en">Original report</span>${original.map(esc).join("<br>")}</div>` : "");
+  };
 
   const CSS = `
     ha-card { padding: 16px; }
@@ -28,6 +173,8 @@
     .sec { font-weight: 700; font-size: 15px; margin-top: 16px; display: flex; gap: 8px; align-items: center; opacity: .9; }
     .sec ha-icon { --mdc-icon-size: 20px; color: var(--warning-color, #ff9f0a); }
     .empty { opacity: .7; font-size: 14px; }
+    .or { font-size: 13px; opacity: .7; margin-top: 6px; line-height: 1.4; }
+    .or span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .3px; }
     .err { color: var(--error-color, #db4437); font-size: 13px; margin-top: 8px; }
   `;
 
@@ -49,11 +196,60 @@
     .ln a:hover { background: rgba(255,255,255,.26); }
   `;
 
+  /* A kártya vizuális szerkesztőjének szövegei */
+  const EDITOR = {
+    hu: {
+      labels: {
+        works: "Útmunkák",
+        title: "Cím",
+        entity: "Közúti események szenzor",
+        katved_entity: "Katasztrófavédelmi szenzor",
+        max_items: "Ennyi eseményt mutat",
+        max_works: "Ennyi útmunkát mutat",
+        show_links: "Térkép és Útinform gombok",
+        hide_when_empty: "Eltűnik, ha nincs mit mutatni",
+        style: "Stílus",
+      },
+      helpers: {
+        works: "Alapból ezen a kártyán vannak. Külön kártyához: itt válaszd a „Külön kártyán” lehetőséget, majd adj hozzá egy második kártyát „Csak útmunkák” beállítással.",
+        entity: "Üresen hagyva magától megtalálja. Több figyelt helynél itt választhatsz.",
+      },
+      works: {
+        same: "Ezen a kártyán, az események alatt",
+        separate: "Külön kártyán (itt nem látszanak)",
+        only: "Csak útmunkák (ez a külön kártya)",
+      },
+      style: { default: "Alap", glass: "Üveg" },
+    },
+    en: {
+      labels: {
+        works: "Road works",
+        title: "Title",
+        entity: "Road events sensor",
+        katved_entity: "Disaster management sensor",
+        max_items: "Maximum events shown",
+        max_works: "Maximum road works shown",
+        show_links: "Map and source buttons",
+        show_original: "Show original Hungarian report",
+        hide_when_empty: "Hide when there is nothing to show",
+        style: "Style",
+      },
+      helpers: {
+        works: "Shown on this card by default. For a separate card, choose “On a separate card” here, then add a second card set to “Road works only”.",
+        entity: "Found automatically when left empty. Choose one here if you watch several locations.",
+      },
+      works: {
+        same: "On this card, below the events",
+        separate: "On a separate card (hidden here)",
+        only: "Road works only (this is the separate card)",
+      },
+      style: { default: "Default", glass: "Glass" },
+    },
+  };
+
   class KozeliEsemenyekCard extends HTMLElement {
     setConfig(config) {
-      const only = config.works === "only";
       this._config = {
-        title: only ? "Útmunkák" : "Közeli események",
         max_items: 5, max_works: 5, show_links: true, hide_when_empty: false, style: "default", works: "same",
         ...config,
       };
@@ -87,7 +283,8 @@
       this._hass = hass;
       const ids = this._entities(hass);
       const states = [ids.road, ids.kat, ids.seg, ids.wrk].map((id) => (id && hass.states[id]) || null);
-      const key = states.map((x) => x && x.last_updated).join("|");
+      this._lang = langOf(hass);
+      const key = [this._lang, ...states.map((x) => x && x.last_updated)].join("|");
       if (key === this._key) return;
       this._key = key;
       this._render(...states);
@@ -96,6 +293,7 @@
     _render(road, kat, seg, wrk) {
       const c = this._config;
       const only = c.works === "only";
+      const lang = this._lang, ui = UI[lang], f = FORMAT[lang];
       const ri = ((road && road.attributes.items) || []).map((i) => ({ ...i, _src: "road" }));
       const ki = ((kat && kat.attributes.items) || []).map((i) => ({ ...i, _src: "kat" }));
       // közeli és figyelt szakaszon is lévő esemény csak egyszer
@@ -123,39 +321,43 @@
         : "";
       let html = `<style>${CSS}${glass ? GLASS : ""}</style><ha-card style="${vars}">`;
       const icon = all.length ? "mdi:car-emergency" : only && works.length ? "mdi:excavator" : "mdi:check-circle-outline";
-      html += `<div class="hd ${all.length ? "" : only && works.length ? "wk" : "ok"}"><ha-icon icon="${icon}"></ha-icon><b>${esc(c.title)}</b>${updated ? `<small>${esc(updated)}</small>` : ""}</div>`;
+      html += `<div class="hd ${all.length ? "" : only && works.length ? "wk" : "ok"}"><ha-icon icon="${icon}"></ha-icon><b>${esc(c.title ?? (only ? ui.title_works : ui.title))}</b>${updated ? `<small>${esc(updated)}</small>` : ""}</div>`;
       if (only) {
-        if (!works.length) html += `<div class="empty">${wrk ? "Nincs útmunka a figyelt útszakaszokon." : "Az útmunkák nincsenek bekapcsolva az integráció beállításainál."}</div>`;
-      } else if (!all.length) html += `<div class="empty">Nincs esemény${seg ? "" : " a közelben"}.</div>`;
+        if (!works.length) html += `<div class="empty">${wrk ? ui.empty_works : ui.works_off}</div>`;
+      } else if (!all.length) html += `<div class="empty">${seg ? ui.empty : ui.empty_near}</div>`;
       for (const i of all.slice(0, c.max_items)) {
         const isKat = i._src === "kat";
         const color = i.baleset || isKat ? "var(--error-color, #ff453a)" : "var(--warning-color, #ff9f0a)";
-        const lines = isKat
-          ? [i.helyszin || i.leiras].filter(Boolean)
-          : (i.reszletek && i.reszletek.length ? i.reszletek : []);
-        html += `<div class="it" style="--c:${color}"><div class="t">${esc(isKat ? i.cim || i.tipus : i.tipus)}<small>${esc(km(i.tav_km))}</small></div>`;
-        html += `<div class="m">${isKat ? esc(i.tipus) + (i.hely ? "<br>" + esc(i.hely) : "") : esc(i.ut) + (i.hely ? "<br>" + esc(i.hely) : "") + side(i)}${(i.szakaszok || []).length ? "<br>🛣️ " + esc(i.szakaszok.join(", ")) : ""}${i.kezdet ? "<br>Kezdete: " + esc(i.kezdet) : ""}</div>`;
-        if (lines.length) html += `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
+        const report = i.helyszin || i.leiras;
+        // angolul a típus a cím, mert az esemény saját címe csak magyarul van meg
+        const title = !isKat ? f.tr(i.tipus) : lang === "hu" ? i.cim || i.tipus : f.tr(i.tipus) || "Event";
+        const lines = !isKat ? i.reszletek || [] : lang === "hu" ? [report] : [i.cim, report];
+        const where = [isKat ? (lang === "hu" ? i.tipus : "") : f.roadName(i.ut), f.place(i.hely)];
+        // magyarul az első sor üresen is megmarad, ahogy eddig
+        const head = (lang === "hu" ? where.filter((w, n) => !n || w) : where.filter(Boolean)).map(esc).join("<br>");
+        html += `<div class="it" style="--c:${color}"><div class="t">${esc(title)}<small>${esc(km(i.tav_km, ui))}</small></div>`;
+        html += `<div class="m">${head}${isKat ? "" : side(i, f)}${segments(i, f)}${i.kezdet ? "<br>" + ui.started + esc(f.date(i.kezdet)) : ""}</div>`;
+        html += details(lines.filter(Boolean), lang, c);
         if (c.show_links) {
-          html += `<div class="ln">${i.terkep ? `<a href="${esc(i.terkep)}" target="_blank" rel="noopener">📍 Térkép</a>` : ""}${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">${isKat ? "🚒 Katasztrófavédelem" : "🚧 Útinform"}</a>` : ""}</div>`;
+          html += `<div class="ln">${i.terkep ? `<a href="${esc(i.terkep)}" target="_blank" rel="noopener">${ui.map}</a>` : ""}${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">${isKat ? ui.katved : ui.utinform}</a>` : ""}</div>`;
         }
         html += `</div>`;
       }
-      if (all.length > c.max_items) html += `<div class="m" style="margin-top:8px">+${all.length - c.max_items} további esemény</div>`;
+      if (all.length > c.max_items) html += `<div class="m" style="margin-top:8px">${ui.more(all.length - c.max_items)}</div>`;
       if (works.length) {
-        if (!only) html += `<div class="sec"><ha-icon icon="mdi:excavator"></ha-icon>Útmunkák</div>`;
+        if (!only) html += `<div class="sec"><ha-icon icon="mdi:excavator"></ha-icon>${ui.works}</div>`;
         for (const i of works.slice(0, c.max_works)) {
-          const when = !i.tervezett ? "folyamatban" : i.napok_mulva === 0 ? "ma kezdődik" : i.napok_mulva === 1 ? "holnap kezdődik" : `${i.napok_mulva} nap múlva`;
-          html += `<div class="it" style="--c:${i.tervezett ? "var(--info-color, #039be5)" : "var(--warning-color, #ff9f0a)"}"><div class="t">${esc(i.tipus + (i.munka ? ` (${i.munka})` : ""))}<small>${esc(when)}</small></div>`;
-          html += `<div class="m">${esc(i.ut)}<br>${esc(i.hely)}${side(i)}${(i.szakaszok || []).length ? "<br>🛣️ " + esc(i.szakaszok.join(", ")) : ""}<br>📅 ${esc(i.kezdet)} – ${esc(i.vege || "?")}${i.hossz ? ` · <b>${esc(i.hossz)}</b>` : ""}</div>`;
-          if ((i.reszletek || []).length) html += `<ul>${i.reszletek.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
-          if (c.show_links) html += `<div class="ln"><a href="${esc(i.terkep)}" target="_blank" rel="noopener">📍 Térkép</a><a href="${esc(i.link)}" target="_blank" rel="noopener">🚧 Útinform</a></div>`;
+          const when = !i.tervezett ? ui.running : i.napok_mulva === 0 ? ui.today : i.napok_mulva === 1 ? ui.tomorrow : ui.in_days(i.napok_mulva);
+          html += `<div class="it" style="--c:${i.tervezett ? "var(--info-color, #039be5)" : "var(--warning-color, #ff9f0a)"}"><div class="t">${esc(f.tr(i.tipus) + (i.munka ? ` (${f.tr(i.munka)})` : ""))}<small>${esc(when)}</small></div>`;
+          html += `<div class="m">${esc(f.roadName(i.ut))}<br>${esc(f.place(i.hely))}${side(i, f)}${segments(i, f)}<br>📅 ${esc(f.fullDate(i.kezdet))} – ${esc(f.fullDate(i.vege) || "?")}${i.hossz ? ` · <b>${esc(f.duration(i.hossz))}</b>` : ""}</div>`;
+          html += details(i.reszletek || [], lang, c);
+          if (c.show_links) html += `<div class="ln"><a href="${esc(i.terkep)}" target="_blank" rel="noopener">${ui.map}</a><a href="${esc(i.link)}" target="_blank" rel="noopener">${ui.utinform}</a></div>`;
           html += `</div>`;
         }
         const total = Number(wrk.state) || works.length;
-        if (total > c.max_works) html += `<div class="m" style="margin-top:8px">+${total - Math.min(c.max_works, works.length)} további útmunka</div>`;
+        if (total > c.max_works) html += `<div class="m" style="margin-top:8px">${ui.more_works(total - Math.min(c.max_works, works.length))}</div>`;
       }
-      for (const e of errs) html += `<div class="err">Forrás nem elérhető: ${esc(e)}</div>`;
+      for (const e of errs) html += `<div class="err">${ui.error}${esc(e)}</div>`;
       html += `</ha-card>`;
       this.shadowRoot.innerHTML = html;
     }
@@ -170,34 +372,17 @@
 
     /* A kártya vizuális szerkesztője */
     static getConfigForm() {
+      const lang = pageLang();
+      const text = EDITOR[lang];
       const opts = (o) => ({ select: { mode: "dropdown", options: Object.entries(o).map(([value, label]) => ({ value, label })) } });
       const sensor = { entity: { filter: { integration: "kozeli_esemenyek", domain: "sensor" } } };
       const num = { number: { min: 1, max: 15, mode: "box" } };
-      const labels = {
-        works: "Útmunkák",
-        title: "Cím",
-        entity: "Közúti események szenzor",
-        katved_entity: "Katasztrófavédelmi szenzor",
-        max_items: "Ennyi eseményt mutat",
-        max_works: "Ennyi útmunkát mutat",
-        show_links: "Térkép és Útinform gombok",
-        hide_when_empty: "Eltűnik, ha nincs mit mutatni",
-        style: "Stílus",
-      };
-      const helpers = {
-        works: "Alapból ezen a kártyán vannak. Külön kártyához: itt válaszd a „Külön kártyán” lehetőséget, majd adj hozzá egy második kártyát „Csak útmunkák” beállítással.",
-        entity: "Üresen hagyva magától megtalálja. Több figyelt helynél itt választhatsz.",
-      };
       return {
         schema: [
           {
             name: "works",
             default: "same",
-            selector: opts({
-              same: "Ezen a kártyán, az események alatt",
-              separate: "Külön kártyán (itt nem látszanak)",
-              only: "Csak útmunkák (ez a külön kártya)",
-            }),
+            selector: opts(text.works),
           },
           { name: "title", selector: { text: {} } },
           { name: "entity", selector: sensor },
@@ -205,11 +390,12 @@
           { name: "max_items", selector: num },
           { name: "max_works", selector: num },
           { name: "show_links", default: true, selector: { boolean: {} } },
+          ...(lang === "hu" ? [] : [{ name: "show_original", default: true, selector: { boolean: {} } }]),
           { name: "hide_when_empty", selector: { boolean: {} } },
-          { name: "style", default: "default", selector: opts({ default: "Alap", glass: "Üveg" }) },
+          { name: "style", default: "default", selector: opts(text.style) },
         ],
-        computeLabel: (s) => labels[s.name] || s.name,
-        computeHelper: (s) => helpers[s.name],
+        computeLabel: (s) => text.labels[s.name] || s.name,
+        computeHelper: (s) => text.helpers[s.name],
       };
     }
   }
@@ -227,8 +413,9 @@
   if (!window.customCards.some((c) => c.type === TAG)) {
     window.customCards.push({
       type: TAG,
-      name: "Közeli események",
-      description: "Balesetek, forgalmi akadályok és katasztrófavédelmi események a közelben",
+      // a kártyaválasztó megnyitásakor derül ki, milyen nyelven kell
+      get name() { return UI[pageLang()].name; },
+      get description() { return UI[pageLang()].description; },
     });
   }
 })();
